@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Conectere</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <!--
+    THESIS: Each contact is a career-search folio with a visible, truthful path from profile to reply.
+    OWN-WORLD: Field-paper cream, sepia rules, leaf green, and restrained scarlet; engraved plate rhythm, botanical marks, and quiet state color.
+    STORY: Understand who is here, review a relevant draft, and choose the next outreach step.
+    FIRST VIEWPORT: Contact plate first, then Profile → Draft → Sent → Replied rail; message controls and primary action follow.
+    FORM: Botanical Folio, assigned direction 3; sequence staging adapted from visible transit states; seed b8a7bd10.
+  -->
+  <header class="top">
+    <img src="icons/icon32.png" class="logo" alt="" width="20" height="20" />
+    <span class="brand">Conectere</span>
+    <button type="button" class="engine-chip" id="engine-chip"></button>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button type="button" role="tab" class="tab" id="tabbtn-compose" aria-controls="tab-compose" aria-selected="true">Compose</button>
+    <button type="button" role="tab" class="tab" id="tabbtn-people" aria-controls="tab-people" aria-selected="false" tabindex="-1">People</button>
+    <button type="button" role="tab" class="tab" id="tabbtn-tracker" aria-controls="tab-tracker" aria-selected="false" tabindex="-1">
+      Tracker <span class="tab-count" id="due-count" hidden></span>
+    </button>
+    <button type="button" role="tab" class="tab" id="tabbtn-forms" aria-controls="tab-forms" aria-selected="false" tabindex="-1">Forms</button>
+    <button type="button" role="tab" class="tab" id="tabbtn-settings" aria-controls="tab-settings" aria-selected="false" tabindex="-1">Settings</button>
+  </nav>
+
+  <main>
+    <!-- ── Compose ─────────────────────────────────────────────────────────── -->
+    <section class="panel" id="tab-compose" role="tabpanel" aria-labelledby="tabbtn-compose">
+      <div class="banner" id="setup-banner" hidden>
+        <span id="setup-text">Choose how messages are written before you start.</span>
+        <button type="button" class="link" data-goto="settings">Open settings</button>
+      </div>
+
+      <div class="empty" id="no-profile">
+        <div class="empty-mark" aria-hidden="true"></div>
+        <p class="empty-title">Open someone's LinkedIn profile</p>
+        <p class="empty-text">This panel follows you as you browse. Pick a person, choose what you want, and get a message you can send in one click.</p>
+      </div>
+
+      <div class="queue-bar" id="queue-bar" hidden>
+        <div class="queue-text"><strong>Reviewing drafts</strong> <span id="queue-pos"></span></div>
+        <div class="queue-actions">
+          <button type="button" class="btn small" id="queue-prev">← Prev</button>
+          <button type="button" class="btn small primary" id="queue-next">Next →</button>
+          <button type="button" class="link" id="queue-done">Done</button>
+        </div>
+      </div>
+
+      <div id="compose" hidden>
+        <article class="person" id="person">
+          <div class="avatar" id="avatar" aria-hidden="true"></div>
+          <div class="person-text">
+            <div class="person-name" id="person-name"></div>
+            <div class="person-headline" id="person-headline"></div>
+            <div class="person-meta" id="person-meta"></div>
+          </div>
+        </article>
+        <ol class="journey-rail" id="journey-rail" aria-label="Outreach progress"></ol>
+        <div class="history-note" id="history-note" hidden></div>
+        <div class="card target-card" id="target-card" hidden>
+          <div class="card-title">What are you looking for?</div>
+          <p class="hint">Asked once. Every message uses it, so a tech recruiter and an HR person at a travel company get different, relevant asks.</p>
+          <input id="quick-roles" class="input" type="text" placeholder="Roles, e.g. AI/ML engineering internship" />
+          <input id="quick-industries" class="input" type="text" placeholder="Industries or companies, e.g. AI startups, fintech, SaaS" />
+          <button type="button" class="btn small primary" id="quick-target-save">Save</button>
+        </div>
+        <details class="read-check" id="read-check" hidden>
+          <summary>What I read from this profile</summary>
+          <dl id="read-list"></dl>
+        </details>
+
+        <div class="form">
+          <div class="field">
+            <label class="label" for="message-type">What do you want?</label>
+            <select id="message-type" class="select"></select>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <span class="label" id="tone-label">Tone</span>
+              <div class="seg" id="tone" role="radiogroup" aria-labelledby="tone-label"></div>
+            </div>
+            <div class="field">
+              <span class="label" id="format-label">Send as</span>
+              <div class="seg" id="format" role="radiogroup" aria-labelledby="format-label"></div>
+            </div>
+          </div>
+          <div class="field">
+            <label class="label" for="goal">Your ask <span class="optional">optional</span></label>
+            <input id="goal" class="input" type="text" autocomplete="off"
+              placeholder="e.g. Referral for the Graduate Analyst role (JR-1042)" />
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="research" />
+            <span class="toggle-track" aria-hidden="true"></span>
+            <span class="toggle-text">Research them first <span class="hint" id="research-hint">finds recent news to mention · ~20s</span></span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="include-links" />
+            <span class="toggle-track" aria-hidden="true"></span>
+            <span class="toggle-text">Add my links <span class="hint" id="links-hint">GitHub, portfolio, resume</span></span>
+          </label>
+        </div>
+
+        <button type="button" class="btn primary block" id="write-btn">
+          <span id="write-label">Write message</span>
+          <kbd class="kbd" aria-hidden="true">⌘↵</kbd>
+        </button>
+
+        <ol class="progress" id="progress" hidden aria-live="polite"></ol>
+        <div class="error" id="error" role="alert" hidden></div>
+
+        <section class="hooks" id="hooks" hidden aria-labelledby="hooks-label">
+          <div class="section-head">
+            <span class="section-label" id="hooks-label">What I found</span>
+            <span class="hint">tick what the message should mention</span>
+          </div>
+          <div id="hook-list"></div>
+          <button type="button" class="btn small" id="rewrite-btn" hidden>Rewrite with these</button>
+        </section>
+
+        <section class="result" id="result" hidden aria-labelledby="result-label">
+          <div class="section-head">
+            <span class="section-label" id="result-label">Your message</span>
+            <span class="counter" id="counter"></span>
+          </div>
+          <textarea id="message" class="message" rows="7" spellcheck="true" aria-labelledby="result-label"></textarea>
+          <div class="meter" id="meter"><div class="meter-fill" id="meter-fill"></div></div>
+          <div class="limit-warning" id="limit-warning" hidden></div>
+          <div class="refine" id="refine" hidden>
+            <button type="button" class="chip" data-refine="shorter">Shorter</button>
+            <button type="button" class="chip" data-refine="warmer">Warmer</button>
+            <button type="button" class="chip" data-refine="direct">More direct</button>
+          </div>
+          <div class="email-meta" id="email-meta" hidden>
+            <span id="email-to"></span>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn primary" id="insert-btn">Insert into LinkedIn</button>
+            <button type="button" class="btn primary" id="gmail-btn" hidden>Open in Gmail</button>
+            <button type="button" class="btn" id="copy-btn">Copy</button>
+            <button type="button" class="btn icon" id="regen-btn" title="Write a new version" aria-label="Write a new version">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+          <div class="attach-row" id="attach-row" hidden>
+            <span>Gmail can't receive files from an extension, so attach your resume yourself:</span>
+            <button type="button" class="link" id="download-resume-btn">Download resume PDF</button>
+          </div>
+          <div class="after-insert" id="after-insert" hidden>
+            <span id="after-insert-text">Inserted. Review it on LinkedIn and hit Send.</span>
+            <button type="button" class="link" id="mark-sent-btn">Mark as sent</button>
+            <button type="button" class="link" id="after-next-btn" hidden>Next draft →</button>
+          </div>
+          <div class="quota" id="quota"></div>
+          <p class="hint list-note" id="list-note" hidden>Drafted from the People list using their headline. Click "Write a new message" to use their full profile.</p>
+        </section>
+      </div>
+    </section>
+
+    <!-- ── People: suggestions from the page you're on ───────────────────────── -->
+    <section class="panel" id="tab-people" role="tabpanel" aria-labelledby="tabbtn-people" hidden>
+      <div class="people-head">
+        <div>
+          <div class="card-title">Who to reach out to</div>
+          <p class="hint" id="people-hint">Scan the page you're on (followers, your connections, a search, a company's People tab), or find people who hire below. The only thing ever clicked on LinkedIn is "Show more results", slowly, when you ask to load more (your Connections page is scrolled instead).</p>
+        </div>
+        <button type="button" class="btn small" id="scan-btn">Scan this page</button>
+      </div>
+      <div class="card find-card" id="find-card">
+        <div class="card-title">Find people who hire</div>
+        <p class="hint" id="find-hint">Opens a LinkedIn people search built from your Settings, then scans it. One page per click.</p>
+        <div class="find-scope">
+          <span class="label" id="find-scope-label">Search in</span>
+          <div class="seg" id="find-scope" role="radiogroup" aria-labelledby="find-scope-label"></div>
+          <p class="hint" id="find-scope-hint"></p>
+        </div>
+        <div class="find-buttons" id="find-buttons"></div>
+        <button type="button" class="btn small" id="browse-connections-btn" hidden>Browse all my connections</button>
+      </div>
+      <div class="banner" id="people-target-banner" hidden>
+        <span>Add what you're looking for so suggestions match it.</span>
+        <button type="button" class="link" data-goto="settings">Open settings</button>
+      </div>
+      <label class="toggle people-filter" id="people-filter" hidden>
+        <input type="checkbox" id="only-messageable" />
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Only people I can message <span class="hint" id="only-messageable-hint"></span></span>
+      </label>
+      <div id="people-list"></div>
+      <div class="people-more" id="people-more" hidden>
+        <button type="button" class="btn small" id="load-more-btn" hidden>Load 100 more from this list</button>
+        <button type="button" class="btn small" id="next-page-btn">Next page of results →</button>
+        <span class="list-count" id="list-count"></span>
+        <button type="button" class="link danger" id="clear-list-btn">Clear list</button>
+      </div>
+      <details class="card import-card" id="import-card">
+        <summary class="card-title">All your connections at once</summary>
+        <p class="hint">LinkedIn can send you a file of every connection with their title and company. Import it and they're
+          ranked here in seconds, with nothing clicked on LinkedIn. Do this on your computer (the mobile app doesn't offer it):</p>
+        <ol class="hint steps">
+          <li>Open LinkedIn's <strong>Download my data</strong> page (button below).</li>
+          <li>Pick <strong>Download larger data archive</strong>. Connections are no longer offered on their own. Then <strong>Request archive</strong>.</li>
+          <li>LinkedIn emails you a link, sometimes within minutes, at most within 24 hours. Unzip it and import <strong>Connections.csv</strong>.</li>
+        </ol>
+        <div class="import-actions">
+          <button type="button" class="btn small" id="export-page-btn">Open Download my data</button>
+          <button type="button" class="btn small" id="import-btn">Import Connections.csv</button>
+        </div>
+        <input type="file" id="import-input" accept=".csv,text/csv" hidden />
+      </details>
+      <div class="people-foot" id="people-foot" hidden>
+        <button type="button" class="link" id="select-suggested">Select suggested</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="stop-batch-btn" hidden>Stop</button>
+        <button type="button" class="btn primary" id="draft-btn" disabled>Draft for 0 people</button>
+      </div>
+      <p class="hint" id="people-note" hidden>Drafts are written from the headline in the list. Open a person to check it, rewrite it from their full profile if you like, and send it yourself.</p>
+    </section>
+
+    <!-- ── Tracker ─────────────────────────────────────────────────────────── -->
+    <section class="panel" id="tab-tracker" role="tabpanel" aria-labelledby="tabbtn-tracker" hidden>
+      <div class="stats" id="stats"></div>
+      <div class="filters" id="filters" role="radiogroup" aria-label="Filter contacts"></div>
+      <div id="contact-list"></div>
+      <div class="empty" id="tracker-empty" hidden>
+        <p class="empty-title" id="tracker-empty-title">No one here yet</p>
+        <p class="empty-text" id="tracker-empty-text">Every message you write is saved here so you can track who replied and when to follow up.</p>
+      </div>
+      <div class="tracker-foot">
+        <button type="button" class="btn small" id="export-btn">Export CSV</button>
+      </div>
+    </section>
+
+    <!-- ── Cross-site forms ────────────────────────────────────────────────── -->
+    <section class="panel" id="tab-forms" role="tabpanel" aria-labelledby="tabbtn-forms" hidden>
+      <div class="card">
+        <h2 class="card-title">Form assistant</h2>
+        <p class="hint">Use on any website with a form. Conectere matches saved profile details to clearly labelled fields. Review selections before filling; it never submits a form.</p>
+        <p class="hint" id="form-origin"></p>
+        <button type="button" class="btn primary block" id="scan-form-btn">Scan this page</button>
+        <div class="field-status" id="form-status" role="status" aria-live="polite"></div>
+        <div id="form-fields" class="form-field-list"></div>
+        <button type="button" class="btn block" id="fill-form-btn" hidden>Fill selected fields</button>
+        <p class="hint">Unmapped, sensitive, and custom-answer fields stay untouched. Custom widgets or forms inside frames may not be detected. Form contents stay on this page and in this browser.</p>
+      </div>
+    </section>
+
+    <!-- ── Settings ────────────────────────────────────────────────────────── -->
+    <section class="panel" id="tab-settings" role="tabpanel" aria-labelledby="tabbtn-settings" hidden>
+      <div class="card">
+        <h2 class="card-title">How messages are written</h2>
+        <div class="seg wide" id="engine-seg" role="radiogroup" aria-label="Engine"></div>
+
+        <div id="free-settings" hidden>
+          <p class="hint">Messages are written instantly from the person's profile with templates: no key, no cost.
+            For AI-written messages that read more naturally and can research the person, add your own Claude, OpenAI or
+            Gemini key.</p>
+        </div>
+
+        <div id="own-settings" hidden>
+          <div class="seg wide" id="provider-seg" role="radiogroup" aria-label="Provider"></div>
+          <label class="label" for="api-key">API key</label>
+          <div class="row">
+            <input id="api-key" class="input mono" type="password" autocomplete="off" spellcheck="false" />
+            <button type="button" class="btn" id="show-key-btn">Show</button>
+          </div>
+          <label class="label" for="model">Model</label>
+          <input id="model" class="input mono" type="text" autocomplete="off" spellcheck="false" />
+          <button type="button" class="btn primary block" id="test-key-btn">Save and test key</button>
+          <div class="field-status" id="key-status" aria-live="polite"></div>
+          <p class="hint" id="provider-note" hidden>Free keys from Google AI Studio work. On the free tier Google may use what
+            you send (profile text, your resume) to improve its products, and busy hours can slow it down; the extension
+            falls back to another Flash model when one is overloaded.</p>
+          <div class="disclaimer">
+            <strong>About this mode.</strong> Requests go straight from your browser to the provider (Anthropic, OpenAI
+            or Google) and are billed to your account. Your key is stored only in this browser and is never sent anywhere else.
+            Conectere is a standalone project; your key is used only for the provider you select.
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">About you</h2>
+        <p class="hint">Used in every message, so it sounds like you and not a template.</p>
+        <label class="label" for="user-name">Your name</label>
+        <input id="user-name" class="input" type="text" placeholder="Aarav Shah" autocomplete="off" />
+        <h3 class="section-label application-profile-heading">Application profile</h3>
+        <p class="hint">These saved details can be matched to standard fields in forms across websites.</p>
+        <div class="application-profile-fields">
+          <label>Email<input id="application-email" class="input" type="email" autocomplete="email" data-application-field="email" /></label>
+          <label>Phone<input id="application-phone" class="input" type="tel" autocomplete="tel" data-application-field="phone" /></label>
+          <label>Location<input id="application-location" class="input" type="text" autocomplete="address-level2" data-application-field="location" /></label>
+          <label>Current employer<input id="application-employer" class="input" type="text" data-application-field="employer" /></label>
+          <label>Current title<input id="application-title" class="input" type="text" data-application-field="title" /></label>
+          <label>School<input id="application-school" class="input" type="text" data-application-field="school" /></label>
+          <label>Degree / qualification<input id="application-degree" class="input" type="text" data-application-field="degree" /></label>
+          <label>Skills<input id="application-skills" class="input" type="text" data-application-field="skills" /></label>
+          <label>Experience summary<input id="application-experience" class="input" type="text" data-application-field="experience" /></label>
+        </div>
+        <label class="label" for="user-bio">One-line pitch</label>
+        <textarea id="user-bio" class="input" rows="3" placeholder="MSc Business Analytics at Manchester (2026). Ex-data analyst at Swiggy. Looking for product analytics roles in London."></textarea>
+        <label class="label" for="my-stage">You are</label>
+        <select id="my-stage" class="select"></select>
+        <p class="hint">Decides who counts as a peer (first name) and who is senior (Sir / Ma'am).</p>
+        <span class="label">Resume (PDF)</span>
+        <div class="drop" id="drop" tabindex="0" role="button" aria-describedby="drop-text">
+          <span id="drop-text">Drop your resume here or click to upload</span>
+          <input id="resume-input" type="file" accept="application/pdf,.pdf" hidden />
+        </div>
+        <div class="resume-row" id="resume-row" hidden>
+          <span class="resume-name" id="resume-name"></span>
+          <button type="button" class="btn small" id="extract-resume-btn">Extract profile</button>
+          <button type="button" class="link danger" id="resume-remove">Remove</button>
+        </div>
+        <p class="hint">Extract profile sends the PDF to your selected AI provider when you click it. Review extracted values and choose what to save.</p>
+        <div class="field-status" id="resume-extract-status" role="status" aria-live="polite"></div>
+        <div id="resume-extract-review" hidden>
+          <div class="form-field-list" id="resume-extract-fields"></div>
+          <button type="button" class="btn block" id="apply-resume-extract-btn">Use selected details</button>
+        </div>
+        <div class="links-box">
+          <span class="label">Your links <span class="optional" id="links-found">added to messages when "Add my links" is on</span></span>
+          <div class="link-row"><label for="link-resume">Resume</label><input id="link-resume" class="input" type="url" placeholder="Google Drive / Dropbox link to your resume" data-link="resume" /></div>
+          <div class="link-row"><label for="link-portfolio">Portfolio</label><input id="link-portfolio" class="input" type="url" placeholder="https://yourname.dev" data-link="portfolio" /></div>
+          <div class="link-row"><label for="link-github">GitHub</label><input id="link-github" class="input" type="url" placeholder="https://github.com/you" data-link="github" /></div>
+          <div class="link-row"><label for="link-linkedin">LinkedIn</label><input id="link-linkedin" class="input" type="url" placeholder="https://linkedin.com/in/you" data-link="linkedin" /></div>
+          <div class="link-row"><label for="link-other">Other</label><input id="link-other" class="input" type="url" placeholder="Hugging Face, Kaggle, Behance…" data-link="other" /></div>
+        </div>
+        <div id="digest-wrap" hidden>
+          <label class="label" for="digest">What the AI knows from your resume <span class="optional">you can edit this</span></label>
+          <textarea id="digest" class="input" rows="5"></textarea>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">What you're looking for</h2>
+        <p class="hint">Used in every message so the ask fits the person: a direct ask when they hire for what you want, a pointer request when they don't.</p>
+        <label class="label" for="target-roles">Roles</label>
+        <input id="target-roles" class="input" type="text" data-target="roles" placeholder="AI/ML engineering internship, GenAI engineer" />
+        <label class="label" for="target-industries">Industries or companies</label>
+        <input id="target-industries" class="input" type="text" data-target="industries" placeholder="AI startups, fintech, SaaS; e.g. Razorpay, Sarvam" />
+        <span class="label">Who you're reaching out to</span>
+        <div class="chips" id="target-people"></div>
+        <div class="field-row">
+          <div class="field">
+            <label class="label" for="target-where">Where</label>
+            <input id="target-where" class="input" type="text" data-target="where" placeholder="Bengaluru, Delhi NCR, remote" />
+          </div>
+          <div class="field">
+            <label class="label" for="target-when">When</label>
+            <input id="target-when" class="input" type="text" data-target="when" placeholder="Summer 2027, 6 months from Jan" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Preferences</h2>
+        <div class="field-row">
+          <div class="field">
+            <label class="label" for="note-limit">Connection note limit (characters)</label>
+            <select id="note-limit" class="select">
+              <option value="300">300 (Premium)</option>
+              <option value="200">200 (free account)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="label" for="followup-days">Remind me to follow up after</label>
+            <select id="followup-days" class="select">
+              <option value="3">3 days</option>
+              <option value="5">5 days</option>
+              <option value="7">7 days</option>
+              <option value="10">10 days</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Your data</h2>
+        <p class="hint">Everything (keys, resume, tracker) is stored in this browser only.</p>
+        <button type="button" class="btn small danger" id="clear-btn">Clear all data</button>
+      </div>
+      <p class="version" id="version"></p>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

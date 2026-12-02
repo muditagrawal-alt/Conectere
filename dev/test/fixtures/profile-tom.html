@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<!-- Second test profile: Berlin-based. The messaging composer is open and, like LinkedIn, lives in a shadow root
+     under #interop-outlet, is a rich editor with its own state, and the page enforces Trusted Types. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'" />
+  <title>Tom Becker | LinkedIn</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f4f2ee; color: #191919; }
+    .nav { height: 52px; background: #fff; border-bottom: 1px solid #ddd; display: flex; align-items: center; padding: 0 24px; font-weight: 700; color: #0a66c2; }
+    main { max-width: 760px; margin: 24px auto; }
+    section { background: #fff; border-radius: 8px; border: 1px solid #ddd; margin-bottom: 12px; padding: 20px 24px; }
+    .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { padding: 10px 0; border-top: 1px solid #eee; }
+    .msg { position: fixed; right: 24px; bottom: 0; width: 340px; background: #fff; border: 1px solid #ccc; border-radius: 8px 8px 0 0; padding: 12px; }
+    .msg-form__contenteditable { min-height: 90px; border: 1px solid #ddd; border-radius: 6px; padding: 8px; }
+  </style>
+</head>
+<body>
+  <div class="nav">in &nbsp; LinkedIn (test fixture)</div>
+  <main>
+    <section class="artdeco-card">
+      <h1>Tom Becker</h1>
+      <div class="text-body-medium">Engineering Manager at Wise</div>
+      <span class="text-body-small">Berlin, Germany</span>
+    </section>
+    <section class="artdeco-card">
+      <h2><span aria-hidden="true">Experience</span></h2>
+      <ul>
+        <li><div><span aria-hidden="true">Engineering Manager</span></div><div><span aria-hidden="true">Wise · Full-time</span></div><div><span aria-hidden="true">2022 - Present · 2 yrs</span></div><div><span aria-hidden="true">Berlin, Germany · On-site</span></div></li>
+        <li><div><span aria-hidden="true">Senior Software Engineer</span></div><div><span aria-hidden="true">N26</span></div><div><span aria-hidden="true">2018 - 2022 · 4 yrs</span></div></li>
+      </ul>
+    </section>
+  </main>
+  <div id="interop-outlet"></div>
+  <script>
+    (() => {
+      const root = document.getElementById('interop-outlet').attachShadow({ mode: 'open' });
+      const style = document.createElement('style');
+      style.textContent = '.msg-overlay{position:fixed;right:24px;bottom:0;width:340px;background:#fff;border:1px solid #ccc;border-radius:8px 8px 0 0;padding:12px;font-family:system-ui}.msg-form__contenteditable{min-height:90px;border:1px solid #ddd;border-radius:6px;padding:8px;font-size:14px}p{margin:0}';
+      const overlay = document.createElement('div');
+      overlay.className = 'msg-overlay msg-form';
+      const title = document.createElement('div');
+      title.textContent = 'Tom Becker';
+      title.style.cssText = 'font-weight:600;margin-bottom:6px';
+      const ed = document.createElement('div');
+      ed.className = 'msg-form__contenteditable';
+      ed.contentEditable = 'true';
+      ed.setAttribute('role', 'textbox');
+      ed.setAttribute('aria-label', 'Write a message…');
+      overlay.append(title, ed);
+      root.append(style, overlay);
+      // The editor's own state: only updated by real input or paste events, like Lexical/React.
+      window.__composerModel = '';
+      ed.addEventListener('input', () => { window.__composerModel = ed.innerText.trim(); });
+      ed.addEventListener('paste', e => {
+        e.preventDefault();
+        const t = e.clipboardData.getData('text/plain');
+        window.__composerModel = t;
+        ed.replaceChildren(...t.split('\n').map(l => { const p = document.createElement('p'); p.textContent = l; return p; }));
+      });
+    })();
+  </script>
+</body>
+</html>

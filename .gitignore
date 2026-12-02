@@ -1,0 +1,14 @@
+node_modules/
+.DS_Store
+dist/
+.env
+.env.*
+!.env.example
+.claude/
+.impeccable/
+.playwright-mcp/
+dev/test/screenshots/
+dev/test/fixtures/avatar.png
+botanical-world-hero.png
+playwright-report/
+test-results/

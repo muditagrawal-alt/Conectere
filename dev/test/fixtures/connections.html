@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<!-- Mirrors your Connections page as seen live (Nov 2026): <main id="workspace"> scrolls, each card is
+     "Name / headline / Connected on … / Message" with no degree badge, "Message" is a plain link to
+     /messaging/compose/, and 10 more people load each time the list is scrolled to the bottom (no button). -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Connections | LinkedIn</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f4f2ee; }
+    #workspace { height: 100vh; overflow-y: auto; }
+    section { max-width: 760px; margin: 24px auto; background: #fff; border-radius: 8px; padding: 16px 24px; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { display: flex; gap: 12px; padding: 14px 0; border-bottom: 1px solid #eee; min-height: 70px; }
+  </style>
+</head>
+<body>
+  <main id="workspace">
+    <section>
+      <h2>25 connections</h2>
+      <p>Sort by: Recently added</p>
+      <ul id="list"></ul>
+      <p id="loading" hidden>Loading…</p>
+    </section>
+  </main>
+  <script>
+    const people = [
+      ['Kavya Menon', 'Talent Acquisition Specialist at Juspay'],
+      ['Rohan Batra', 'MLE 2 @Adobe | NLP'],
+      ['Isha Kulkarni', 'Head of HR @ Innovfix Pvt. Ltd.'],
+      ['Aditya Rao', 'Data Engineer @TCS | PySpark'],
+      ['Sneha Pillai', 'Technical Recruiter | Hiring AI engineers at Sarvam AI'],
+      ['Manav Joshi', '3rd year B.Tech CSE student at VIT'],
+      ['Tara Fernandes', 'Engineering Manager at Zepto'],
+      ['Nikhil Saxena', 'Software Engineer at Razorpay'],
+      ['Pallavi Das', 'HR Business Partner at Cred'],
+      ['Arjun Khanna', 'Founder & CEO at Stealth AI startup'],
+    ];
+    for (let i = 11; i <= 25; i++) people.push([`Connection ${i} Person`, i % 3 ? `Software Engineer at Company ${i}` : `Recruiter at Fintech ${i}`]);
+    const list = document.getElementById('list');
+    const main = document.getElementById('workspace');
+    let shown = 0;
+    let loading = false;
+    window.__pageClicks = 0;
+    document.addEventListener('click', () => { window.__pageClicks++; }, true);
+    function add(n) {
+      for (const [name, headline] of people.slice(shown, shown + n)) {
+        const slug = name.toLowerCase().replace(/\s+/g, '-');
+        const li = document.createElement('li');
+        const photo = Object.assign(document.createElement('a'), { href: `/in/${slug}/` });
+        photo.append(Object.assign(document.createElement('img'), { alt: '', width: 56, height: 56 }));
+        const body = document.createElement('div');
+        const link = Object.assign(document.createElement('a'), { href: `/in/${slug}/`, textContent: name });
+        body.append(link,
+          Object.assign(document.createElement('p'), { textContent: headline }),
+          Object.assign(document.createElement('p'), { textContent: 'Connected on November 20, 2026' }));
+        const msg = Object.assign(document.createElement('a'), { href: `/messaging/compose/?recipient=${slug}`, textContent: 'Message' });
+        const more = Object.assign(document.createElement('button'), { type: 'button', textContent: '…' });
+        more.setAttribute('aria-label', `More actions for ${name}`);
+        li.append(photo, body, msg, more);
+        list.append(li);
+      }
+      shown = Math.min(people.length, shown + n);
+    }
+    add(10);
+    main.addEventListener('scroll', () => {
+      if (loading || shown >= people.length || main.scrollTop + main.clientHeight < main.scrollHeight - 40) return;
+      loading = true;
+      setTimeout(() => { add(10); loading = false; }, 300);
+    });
+  </script>
+</body>
+</html>

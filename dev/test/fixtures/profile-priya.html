@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<!-- Test fixture shaped like a LinkedIn profile, with several roles nested under one company,
+     job titles containing month names, and an international location. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Priya Raman | LinkedIn</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f4f2ee; color: #191919; }
+    .nav { height: 52px; background: #fff; border-bottom: 1px solid #ddd; display: flex; align-items: center; padding: 0 24px; font-weight: 700; color: #0a66c2; }
+    main { max-width: 760px; margin: 24px auto; }
+    section { background: #fff; border-radius: 8px; border: 1px solid #ddd; margin-bottom: 12px; padding: 20px 24px; }
+    .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    h1 { font-size: 24px; margin: 8px 0 2px; }
+    h2 { font-size: 20px; margin: 0 0 12px; }
+    .photo { width: 128px; height: 128px; border-radius: 50%; }
+    p { margin: 2px 0; }
+    .muted { color: #666; font-size: 14px; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { padding: 10px 0; border-top: 1px solid #eee; }
+    li li { border: 0; padding: 6px 0 6px 16px; }
+    .btn { border-radius: 16px; padding: 6px 16px; border: 1px solid #0a66c2; background: #0a66c2; color: #fff; font-weight: 600; margin-right: 6px; }
+    .btn.secondary { background: #fff; color: #0a66c2; }
+    .filler { height: 900px; }
+    [role="dialog"] { position: fixed; inset: 80px 0 auto 0; margin: auto; width: 520px; background: #fff; border-radius: 10px; box-shadow: 0 8px 40px rgba(0,0,0,.3); padding: 20px; }
+    [role="dialog"] textarea { width: 100%; height: 120px; font: inherit; padding: 8px; box-sizing: border-box; }
+  </style>
+</head>
+<body>
+  <div class="nav">in &nbsp; LinkedIn (test fixture)</div>
+  <main>
+    <section class="artdeco-card pv-top-card">
+      <img class="photo" src="https://media.licdn.com/dms/image/test/priya.png" alt="Priya Raman" />
+      <div>
+        <h1 class="text-heading-xlarge">Priya Raman</h1>
+        <span class="text-body-small">(She/Her)</span>
+      </div>
+      <p class="text-body-medium break-words">Senior Product Manager, Payments at Monzo | ex-Revolut</p>
+      <div class="muted">
+        <p class="text-body-small">London, England, United Kingdom</p>
+        <span class="text-body-small">·</span>
+        <a href="#contact">Contact info</a>
+      </div>
+      <ul><li class="muted"><span class="t-bold">500+</span> connections</li></ul>
+      <div style="margin-top:12px">
+        <button class="btn" id="connect-btn" type="button">Connect</button>
+        <button class="btn secondary" type="button">Message</button>
+        <button class="btn secondary" type="button">More</button>
+      </div>
+    </section>
+
+    <section class="artdeco-card">
+      <div id="about"></div>
+      <h2><span aria-hidden="true">About</span></h2>
+      <div class="inline-show-more-text">
+        <p>I build payment products used by millions of people in the UK and now the US. Before Monzo I was at Revolut working on analytics for card payments. I mentor early-career PMs, especially international students breaking into UK tech.</p>
+        <span class="visually-hidden">I build payment products used by millions of people in the UK and now the US. Before Monzo I was at Revolut working on analytics for card payments. I mentor early-career PMs, especially international students breaking into UK tech.</span>
+      </div>
+    </section>
+
+    <section class="artdeco-card">
+      <div id="experience"></div>
+      <h2><span aria-hidden="true">Experience</span></h2>
+      <ul>
+        <li class="artdeco-list__item">
+          <div><p>Monzo</p></div>
+          <div><p>Full-time · 3 yrs 2 mos</p></div>
+          <div><p>London, England, United Kingdom · Hybrid</p></div>
+          <ul>
+            <li>
+              <div><p>Senior Product Manager, Payments</p></div>
+              <div><p>Mar 2024 - Present · 8 mos</p></div>
+              <div><p>Leading the launch of Monzo's US waitlist and card payments in the US.</p></div>
+            </li>
+            <li>
+              <div><p>Product Marketing Manager</p></div>
+              <div><p>Sep 2021 - Feb 2024 · 2 yrs 6 mos</p></div>
+            </li>
+          </ul>
+        </li>
+        <li class="artdeco-list__item">
+          <div><p>Junior Data Analyst</p></div>
+          <div><p>Revolut · Full-time</p></div>
+          <div><p>Jun 2019 - Aug 2021 · 2 yrs 3 mos</p></div>
+          <div><p>London, England, United Kingdom</p></div>
+        </li>
+        <li class="artdeco-list__item">
+          <div><p>Decision Scientist (Intern)</p></div>
+          <div><p>Deliveroo · Internship</p></div>
+          <div><p>May 2018 - Aug 2018 · 4 mos</p></div>
+        </li>
+      </ul>
+    </section>
+
+    <section class="artdeco-card">
+      <div id="education"></div>
+      <h2><span aria-hidden="true">Education</span></h2>
+      <ul>
+        <li class="artdeco-list__item">
+          <div><p>The University of Manchester</p></div>
+          <div><p>MSc, Business Analytics</p></div>
+          <div><p>2017 - 2018</p></div>
+        </li>
+      </ul>
+    </section>
+
+    <section class="artdeco-card">
+      <div id="skills"></div>
+      <h2><span aria-hidden="true">Skills</span></h2>
+      <ul>
+        <li><p>Product Management</p></li>
+        <li><p>Payments</p></li>
+        <li><p>SQL</p></li>
+        <li><p>A/B Testing</p></li>
+      </ul>
+    </section>
+
+    <div class="filler"></div>
+  </main>
+
+  <iframe id="modal-frame" title="Invitation" hidden style="position:fixed;inset:80px 0 auto 0;margin:auto;width:560px;height:240px;border:0;border-radius:10px;box-shadow:0 8px 40px rgba(0,0,0,.3);background:#fff"></iframe>
+  <script>
+    // Like LinkedIn's newer UI: the invite modal lives in a same-origin iframe, and the page only learns the
+    // note's text from input events (window.__noteState mirrors that state for the test).
+    document.getElementById('connect-btn').addEventListener('click', () => {
+      const f = document.getElementById('modal-frame');
+      f.hidden = false;
+      const d = f.contentDocument;
+      d.open();
+      d.write('<!DOCTYPE html><html><body style="font-family:system-ui;margin:0;padding:18px 20px"><div role="dialog" aria-label="Add a note to your invitation"><h2 style="font-size:18px;margin:0 0 10px">Add a note to your invitation?</h2><textarea name="message" id="custom-message" maxlength="200" style="width:100%;height:120px;box-sizing:border-box;font:inherit;padding:8px"></textarea></div></body></html>');
+      d.close();
+      d.getElementById('custom-message').addEventListener('input', e => { window.__noteState = e.target.value; });
+    });
+  </script>
+</body>
+</html>

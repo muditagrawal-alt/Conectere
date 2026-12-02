@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Community event registration</title></head>
+<body>
+  <form id="community-form">
+    <label>First name <input name="first_name" autocomplete="given-name"></label>
+    <label>Last name <input name="last_name" autocomplete="family-name"></label>
+    <label>Email address <input type="email" name="email"></label>
+    <label>Tell us about your request <textarea name="message"></textarea></label>
+    <label>National insurance number <input name="national_insurance_number"></label>
+    <label>Company name <input name="company_name"></label>
+    <label>Years of experience <input name="years_of_experience"></label>
+    <button type="submit">Register</button>
+  </form>
+  <label>School <input form="community-form" name="school"></label>
+  <div role="form" aria-label="Profile details">
+    <label>Current employer <input name="current_employer" value="Existing employer"></label>
+  </div>
+  <div id="shadow-host"></div>
+  <div contenteditable="true" role="textbox" aria-label="Experience summary"></div>
+  <script>
+    const shadow = document.getElementById('shadow-host').attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<input aria-label="Skills">';
+    document.getElementById('community-form').addEventListener('submit', event => {
+      event.preventDefault();
+      event.currentTarget.dataset.submitted = 'true';
+    });
+  </script>
+</body>
+</html>

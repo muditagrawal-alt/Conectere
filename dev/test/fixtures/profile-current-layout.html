@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<!-- Mirrors LinkedIn's current profile layout, as observed live (Nov 2026): no <h1> (the name is an <h2> in the top
+     card), the page itself doesn't scroll (<main id="workspace"> does), Experience only loads after scrolling that
+     container, and Experience has no list items, with badge lines and one-word locations between roles. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>(3) Neha Kapoor | LinkedIn</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; background: #f4f2ee; }
+    #workspace { height: 100vh; overflow-y: auto; }
+    section { background: #fff; border: 1px solid #ddd; border-radius: 8px; margin: 12px auto; max-width: 760px; padding: 18px 22px; }
+    p { margin: 3px 0; }
+  </style>
+</head>
+<body>
+  <main id="workspace">
+    <section>
+      <div><img src="https://media.licdn.com/dms/image/test/neha.png" alt="" width="128" height="128" /></div>
+      <h2>Neha Kapoor</h2>
+      <p>· 2nd</p>
+      <p>Talent Acquisition Lead at Razorpay | Hiring for Engineering &amp; Product</p>
+      <p>Bengaluru, Karnataka, India</p>
+      <a href="#contact">Contact info</a>
+      <p>2,345 followers</p>
+      <button type="button" id="connect-new" aria-label="Invite Neha Kapoor to connect">Connect</button>
+    </section>
+    <section><h2>About</h2><p>I lead tech hiring at Razorpay and love helping new grads find their first role in fintech engineering.</p></section>
+    <div style="height:1500px"></div>
+    <div id="lazy"></div>
+  </main>
+  <!-- LinkedIn's current "Connect" box, as seen live (Nov 2026): a native <dialog> with no role attribute and
+       generated class names; "Add a note" reveals a TipTap/ProseMirror editor (div[contenteditable][role=textbox]
+       with aria-placeholder) and a "0/200" counter instead of a maxlength. Over the limit the editor refuses text. -->
+  <dialog id="invite" class="bsjl65 bsjl64 bsjilz">
+    <p>Connect</p>
+    <p>3 personalized invitations remaining for this month</p>
+    <div id="invite-step1"><a href="#" id="add-note">Add a note</a> <button type="button" disabled>Send without a note</button></div>
+    <div id="invite-step2" hidden>
+      <div id="note-editor" class="tiptap ProseMirror bsjmrh" contenteditable="true" role="textbox" tabindex="0" aria-placeholder="Ex: We know each other from..." style="min-height:60px;width:460px;border:1px solid #888;padding:6px"><p><br></p></div>
+      <span id="note-count">0/200</span>
+      <button type="button" id="invite-cancel">Cancel</button> <button type="button" id="invite-send" disabled>Send</button>
+    </div>
+  </dialog>
+  <script>
+    {
+      const dlg = document.getElementById('invite');
+      const ed = document.getElementById('note-editor');
+      const LIMIT = 200;
+      const textOf = () => ed.innerText.replace(/\n{2,}/g, '\n').replace(/\n$/, '');
+      let good = ed.cloneNode(true).childNodes;
+      window.__inviteRejected = 0;
+      document.getElementById('connect-new').addEventListener('click', () => dlg.showModal());
+      document.getElementById('add-note').addEventListener('click', e => { e.preventDefault(); document.getElementById('invite-step1').hidden = true; document.getElementById('invite-step2').hidden = false; });
+      document.getElementById('invite-cancel').addEventListener('click', () => dlg.close());
+      ed.addEventListener('input', () => {
+        const n = [...textOf()].length;
+        if (n > LIMIT) { window.__inviteRejected++; ed.replaceChildren(...[...good].map(x => x.cloneNode(true))); return; }
+        good = ed.cloneNode(true).childNodes;
+        window.__inviteNote = textOf();
+        document.getElementById('note-count').textContent = `${n}/${LIMIT}`;
+        document.getElementById('invite-send').disabled = n === 0;
+      });
+    }
+    // Links from the followers page use a member-ID address; LinkedIn swaps it for the vanity address shortly after load.
+    if (/^\/in\/ACoAA/.test(location.pathname)) setTimeout(() => history.replaceState(null, '', '/in/neha-kapoor-7e6f5a/'), 1500);
+    const main = document.getElementById('workspace');
+    let loaded = false;
+    main.addEventListener('scroll', () => {
+      if (loaded || main.scrollTop < 600) return;
+      loaded = true;
+      const add = (heading, lines) => {
+        const s = document.createElement('section');
+        const h = document.createElement('h2');
+        h.textContent = heading;
+        s.append(h, ...lines.map(t => Object.assign(document.createElement('p'), { textContent: t })));
+        document.getElementById('lazy').append(s);
+      };
+      add('Experience', [
+        'Talent Acquisition Lead', 'Razorpay · Full-time', 'Jan 2023 - Present · 3 yrs 11 mos', 'Bengaluru, Karnataka, India · Hybrid',
+        'Built the campus hiring program for engineering.', 'LinkedIn helped me get this job',
+        'Senior Recruiter', 'Flipkart · Full-time', 'Jun 2019 - Dec 2022 · 3 yrs 7 mos', 'Bengaluru',
+        'HR Intern', 'Infosys · Internship', 'Jan 2018 - Jun 2018 · 6 mos',
+      ]);
+      add('Education', ['Symbiosis Institute of Business Management', 'MBA, Human Resources', '2016 - 2018']);
+      add('Recommendations', ['Received', 'Arjun Mehta', 'Neha hired our first ten engineers. She ran a calm, fair process and her candidates still thank her.']);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!-- Mirrors LinkedIn's people search results as seen live (Nov 2026): each result is one <a> wrapping the whole card
+     ("Name / • 2nd / headline / location / Connect / Current: …"), role="listitem" wrappers, <main> as the scroller,
+     and a stray name-only mention of another person outside the result cards. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Search | LinkedIn</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; background: #f4f2ee; }
+    #workspace { height: 100vh; overflow-y: auto; }
+    .list { max-width: 760px; margin: 16px auto; background: #fff; border: 1px solid #ddd; border-radius: 8px; }
+    [role="listitem"] { padding: 12px 18px; border-top: 1px solid #eee; }
+    a.card { display: block; color: #111; text-decoration: none; }
+    a.card div { margin: 2px 0; }
+    .mention { max-width: 760px; margin: 0 auto; font-size: 13px; color: #555; }
+  </style>
+</head>
+<body>
+  <main id="workspace">
+    <p class="mention">People also searched: <a href="/in/ACoAAMention01/">Prajwal Tripathi</a></p>
+    <div class="list" role="list" id="results"></div>
+    <div style="height:1200px"></div>
+  </main>
+  <script>
+    const add = (id, name, headline, current) => {
+      const item = document.createElement('div');
+      item.setAttribute('role', 'listitem');
+      const a = document.createElement('a');
+      a.className = 'card';
+      a.href = `/in/${id}/?miniProfileUrn=urn%3Ali%3Afs_miniProfile%3A${id}`;
+      for (const line of [name, '• 2nd', headline, 'Bengaluru, Karnataka, India', 'Connect', current].filter(Boolean)) {
+        a.append(Object.assign(document.createElement('div'), { textContent: line }));
+      }
+      item.append(a);
+      document.getElementById('results').append(item);
+    };
+    add('ACoAASearch001', 'Kanchan Handa', 'Senior Tech Recruiter @ Certa.ai | Scaling Core Engineering', 'Current: Senior Technical Recruiter at Certa.ai');
+    add('ACoAASearch002', 'Arvind Rao', 'HR Business Partner at MakeMyTrip', '');
+    add('ACoAASearch003', 'Meera Pillai', 'Engineering Manager, ML Platform at Razorpay | Hiring', 'Current: Engineering Manager at Razorpay');
+    add('ACoAASearch004', 'Karan Shah', 'Senior AI Engineer at Sarvam', '');
+    window.addMore = () => {
+      add('ACoAASearch005', 'Divya Menon', 'Talent Acquisition Lead | AI startups', 'Current: TA Lead at Sarvam');
+      add('ACoAASearch006', 'Ritu Jain', 'Campus Recruiter at Swiggy', '');
+    };
+  </script>
+</body>
+</html>
