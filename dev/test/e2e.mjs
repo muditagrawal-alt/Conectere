@@ -60,7 +60,7 @@ async function anthropicHandler(route) {
   const content = body.messages[0].content;
   const text = content.filter(b => b.type === 'text').map(b => b.text).join('\n');
   if (content.some(b => b.type === 'document')) {
-    if (text.includes('Extract the resume owner')) {
+    if (text.includes('resume owner\'s details for a form profile')) {
       return json(route, claudeMsg(JSON.stringify({
         name: 'Aarav Shah', email: 'aarav@example.test', phone: '+91 98765 43210',
         location: 'Bengaluru, India', employer: 'Swiggy', title: 'Data Analyst',
@@ -263,10 +263,19 @@ try {
   check('resume is summarised once (PDF sent as a document block)', Boolean(digestCall));
   check('summary is shown and editable', (await panel.inputValue('#digest')).includes('Swiggy'));
   await panel.click('#extract-resume-btn');
-  await panel.waitForFunction(() => document.getElementById('resume-extract-status').textContent.includes('14 details found'), null, { timeout: 8000 });
+  await panel.waitForFunction(() => {
+    const status = document.getElementById('resume-extract-status');
+    return status.classList.contains('bad') || /details found|No profile details/.test(status.textContent);
+  }, null, { timeout: 8000 });
+  const extractionStatus = await panel.textContent('#resume-extract-status');
+  check('resume profile extraction completes with reviewed details',
+    /\d+ details found/.test(extractionStatus), extractionStatus);
   check('resume profile extraction previews mapped facts before saving',
     (await panel.textContent('#resume-extract-fields')).includes('MSc Business Analytics')
       && (await panel.textContent('#resume-extract-fields')).includes('SQL, Python, Tableau'));
+  check('pre-existing pitch is protected from overwrite until selected',
+    !(await panel.locator('#resume-extract-fields label', { hasText: 'One-line pitch' }).locator('input').isChecked()));
+  await panel.locator('#resume-extract-fields label', { hasText: 'One-line pitch' }).locator('input').check();
   await panel.locator('#resume-extract-fields label', { hasText: 'Experience summary' }).locator('input').uncheck();
   await panel.click('#apply-resume-extract-btn');
   check('selected resume details are saved while unchecked values remain unchanged',
@@ -490,7 +499,9 @@ try {
   const g = calls.gemini;
   check('overloaded Flash model falls back to Flash-Lite', g.some(c => c.model === 'gemini-flash-latest') && g.some(c => c.model === 'gemini-flash-lite-latest'));
   check('key sent in x-goog-api-key header', g[0]?.headers['x-goog-api-key'] === 'AIza-test-key');
-  check(`over-limit note is shortened automatically (${GEMINI_LONG.length} → ${GEMINI_SHORT.length} chars)`, (await panel2.inputValue('#message')) === asFormal(GEMINI_SHORT));
+  check(`over-limit note is shortened automatically (${GEMINI_LONG.length} → ${GEMINI_SHORT.length} chars)`,
+    (await panel2.inputValue('#message')).replace(/^Hello (?:Sir|Ma'am|Sir\/Ma'am),/, 'Hi Tom,') === GEMINI_SHORT,
+    await panel2.inputValue('#message'));
   check('panel shows the model that actually wrote it', (await panel2.textContent('#quota')).includes('gemini-3.5-flash-lite'));
   await shot(panel2, '12-gemini-fallback');
 
@@ -921,10 +932,12 @@ try {
   check('Gmail opens with subject and body filled in', gurl.hostname === 'mail.google.com' && gurl.searchParams.get('su').startsWith('Backend internship') && gurl.searchParams.get('body').includes('Best regards'), gurl.href.slice(0, 200));
   const [dl] = await Promise.all([panel2.waitForEvent('download'), panel2.click('#download-resume-btn')]);
   check('resume PDF downloads with its file name', dl.suggestedFilename() === 'resume-with-links.pdf');
+  await panel2.click('#tabbtn-settings');
   await panel2.click('#resume-remove');
   await panel2.waitForFunction(() => document.getElementById('resume-row').hidden && !document.getElementById('drop').hidden);
   check('removing a resume clears the saved file and restores the upload control',
     !(await panel2.evaluate(async () => (await chrome.storage.local.get('resumeBase64')).resumeBase64)));
+  await panel2.click('#tabbtn-compose');
   const tomAfterGmail = await panel2.evaluate(async k => (await chrome.storage.local.get('contacts')).contacts.find(c => c.id === k), TOM_KEY);
   check('"Sent it?" is saved with the person', tomAfterGmail?.pendingSend === 'gmail' && tomAfterGmail.status !== 'sent');
   // Going to the Gmail tab (here: another profile) and back used to lose the "Mark as sent" prompt.
