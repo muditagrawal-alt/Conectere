@@ -1,8 +1,9 @@
 # Conectere
 
 Conectere is an independent career-search extension. It supports reviewed form assistance on HTTPS websites,
-plus LinkedIn profile outreach and tracking. It works **with no key at all** in Free mode, and supports AI-written
-outreach with a user's own Claude, OpenAI, or Gemini API key. AI requests go directly to the provider the user selects.
+LinkedIn profile outreach, source-linked job discovery, and application tracking. Discovery, local profile matching,
+application tracking, and reviewable email templates work **with no key at all**. AI-written outreach is optional and
+uses a user's own Claude, OpenAI, or Gemini API key. AI requests go directly to the provider the user selects.
 
 ```
 extension/    Load this folder as an unpacked extension in Chrome, Edge, or Brave
@@ -132,6 +133,16 @@ and never submits applications. Closed-shadow widgets and forms inside frames ma
 provider for explicit profile facts. The PDF is sent only after that action; review the extracted values and select
 what to save. This requires your own configured provider key. PDF links are still detected locally.
 
+**11. Job and company discovery.** The **Jobs** tab opens a broad Google search, Google queries targeted at company
+career/ATS pages and startup/India job-board domains, and LinkedIn Jobs. Search results stay at their sources; page
+through them there and save a listing by reading its public `JobPosting` data (after granting that site's origin access)
+or entering details yourself. A simple, evidence-backed fit score is computed locally against saved skills, experience,
+role, and location preferences; the resume is not sent to search providers. Saved searches can be rerun manually.
+Company contact searches use LinkedIn's people results, where the existing sent/replied-contact deduplication remains
+in effect. Editable cold-email drafts use only the selected listing and your approved Settings details; they are saved
+locally and copied for you to review and send. No private email addresses are guessed, and there is no background
+scraping or automatic alert service.
+
 ## How it's built
 
 No framework and no build step for the extension itself: MV3, ES modules.
@@ -143,6 +154,8 @@ extension/
   content_script.js    profile reader, preview, "Insert into LinkedIn"
   sidepanel.{html,css,js}  UI only; renders job state, never owns it
   lib/shared.js        settings, tracker storage, profile URL normalisation (used by worker + panel)
+  lib/opportunities.js local listing/search storage, JobPosting extraction, fit evidence, search URLs, and drafts
+  opportunity_assist.js user-triggered JobPosting reader on a permissioned HTTPS page
   lib/engine.js        one interface over template and own-key engines
   lib/anthropic.js     Claude via the official SDK (vendored)
   lib/openai.js        OpenAI Responses API via fetch
@@ -176,13 +189,16 @@ batch drafting, Find people who hire (search + next page), Load more with daily 
 in a second browser, since a test can't click Chrome's Allow),
 Free mode, legacy key and license cleanup, name-based Sir/Ma'am with profile correction, the automatic rewrite of a weak
 draft, opening a tracker draft in Compose, legacy licensed-mode migration, and Insert into the current `<dialog>` note
-editor with automatic shortening to the account's limit. Screenshots go to `dev/test/screenshots/`.
+editor with automatic shortening to the account's limit, plus opportunity search preferences, structured listing review,
+local match evidence, job status tracking, saved searches, and company contact search. Screenshots go to
+`dev/test/screenshots/`.
 
 ```bash
 cd dev
 npm install
 npx playwright install chromium
 npm run test:resume # focused extraction validation (no browser required)
+npm run test:opportunities # local discovery, matching, storage, and email draft checks
 npm test            # runs the Chromium end-to-end checks
 npm run vendor      # rebuilds vendor/anthropic-sdk.mjs from the pinned SDK version
 ```
@@ -196,34 +212,26 @@ npm run vendor      # rebuilds vendor/anthropic-sdk.mjs from the pinned SDK vers
 
 ## Conectere roadmap
 
-The extension now includes generic, user-triggered form assistance alongside LinkedIn-specific people discovery and
-outreach. It does not yet discover companies or job listings, or find new contacts outside LinkedIn people pages.
-These are roadmap items, not shipped features:
+The extension now includes source-linked job searches, local opportunity scoring and tracking, and company-based
+LinkedIn people searches alongside generic form assistance and outreach. Search results are not aggregated into
+Conectere and source coverage is not exhaustive. Further work:
 
-1. **Web-wide opportunity discovery:** search public web results, company career pages, and supported job boards for
-   roles that match the user's chosen companies (for example Pfizer, Apple, NVIDIA, SpaceX, or startups), role,
-   location, and approved skills/experience. Keep source links and match evidence visible, deduplicate results, and
-   let users keep loading more without an arbitrary product-level result cap. Search providers and sites still limit
-   what is indexed or accessible, so results cannot be guaranteed exhaustive. Add independently tested, read-only
-   source adapters for sites such as LinkedIn, Internshala, Glassdoor, and Wellfound where access rules allow.
-2. **Company-first outreach matching:** let users opt in to a resume-derived skills and experience summary, then
-   compare it with a company's products, team, sector, stage, and public hiring signals. Show a short explanation
-   that cites the profile facts and company evidence behind each match; let users tune location, role, industry, and
-   company-stage preferences. A match is a lead to review, not a promise that a company is hiring.
-3. **Find people to contact:** for each saved company, surface likely relevant people (for example recruiters,
-   founders, engineering or product leads) from supported public professional profiles and the user's LinkedIn
-   network. Rank existing connections and reachable introductions first, distinguish confirmed contacts from
-   suggestions, and retain each person's profile/source link. Do not guess or expose private email addresses.
-4. **Reviewable cold-email drafts:** let the user choose a company and contact, then draft a tailored email using
-   only the user's approved profile details and cited company/contact evidence. Show the sources and draft for review;
-   the user edits and sends it themselves. No bulk outreach or automatic sending.
+1. **In-panel, paginated results:** add source adapters only where public access rules permit, while preserving source
+   links, deduplication, user-triggered refresh, and transparent limits. Current search pages can be paged through at
+   their source but are not harvested into a combined feed.
+2. **Deeper company matching:** compare approved skills and experience with public evidence about products, teams,
+   sector, stage, and hiring signals. Show citations and distinguish a lead from a confirmed opening.
+3. **Broader contact discovery:** find relevant people from additional public sources where permitted, preserve
+   profile/source evidence, prioritize reachable introductions, and continue excluding people already contacted.
+4. **Richer email drafts:** use cited company/contact evidence to tailor the current local template. Keep drafts
+   editable, reviewable, and unsent until the user chooses to send them.
 5. **Broader application preparation:** expand the current standard-field mapper with site-specific adapters only
    where useful, and support user-authored reusable answers for common questions. Users always review and submit
    applications themselves; automatic submission is out of scope.
-6. **Unified search tracker:** keep an exportable record of saved companies, roles, deadlines, application stages,
-   contacts, resume version, sent messages, and follow-up reminders, with clear source links and duplicate detection.
-7. **Trust and resilience:** make data retention controls visible, support deletion/export, and add fixture-based
-   tests for every source adapter so site markup changes fail visibly rather than silently dropping results.
+6. **Unified reporting and alerts:** the Tracker shows application stages and outreach contacts, with separate CSV
+   exports. Add shared exports, deadlines, resume versions, and opt-in alerts without introducing a paid service.
+7. **Trust and resilience:** make data retention controls more visible and add fixture-based tests for every source
+   adapter so site changes fail visibly rather than silently dropping results.
 
 The product targets Chrome, Edge, and Brave. Safari support is out of scope; Chromium E2E coverage does not by itself
 guarantee every Chromium browser has been manually verified.

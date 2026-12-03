@@ -3,7 +3,7 @@
   "name": "Conectere",
   "short_name": "Conectere",
   "version": "4.1.0",
-  "description": "Fill reviewed form fields across websites, draft outreach, and track follow-ups.",
+  "description": "Search jobs, match your profile locally, prepare outreach, and fill forms you review.",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",

@@ -141,6 +141,13 @@ async function setupRoutes(ctx) {
   };
   await ctx.route('https://www.linkedin.com/**', route => {
     const p = new URL(route.request().url()).pathname;
+    if (p.startsWith('/jobs/view/')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: fs.readFileSync(path.join(FIX, 'job-posting.html')),
+      });
+    }
     const member = Object.keys(FOLLOWER_PAGES).find(id => p.startsWith(`/in/${id}`));
     if (member) {
       const [name, headline, pronouns] = FOLLOWER_PAGES[member];
@@ -1033,6 +1040,69 @@ try {
       && lifecycle.resent.repliedAt === undefined);
   check('people are matched across records by exact email identity', lifecycle.emailMatch);
   check('name and company matches are flagged only as possible duplicates', lifecycle.possibleMatch && !lifecycle.differentCompany);
+
+  section('Web-wide opportunity discovery and job tracking');
+  await sw.evaluate(async () => chrome.storage.local.set({
+    userName: 'Aarav Shah',
+    userBio: 'I build RAG systems with Python.',
+    applicationProfile: { skills: 'Python, RAG', experience: 'Built machine learning systems' },
+    targets: { roles: 'Machine Learning Engineer', industries: 'AI startups', where: 'Santa Clara', when: 'Summer 2027', people: [] },
+    opportunities: [],
+    opportunitySearches: [],
+  }));
+  const jobPage = await ctx.newPage();
+  await jobPage.goto('https://www.linkedin.com/jobs/view/123');
+  const jobTabId = await sw.evaluate(async () => (await chrome.tabs.query({ url: 'https://www.linkedin.com/jobs/*' })).at(-1).id);
+  const jobsPanel = await openPanel(ctx, extId, jobTabId);
+  await jobsPanel.click('#tabbtn-opportunities');
+  check('job search form inherits role, company and location preferences',
+    await jobsPanel.inputValue('#opportunity-roles') === 'Machine Learning Engineer'
+      && await jobsPanel.inputValue('#opportunity-companies') === 'AI startups'
+      && await jobsPanel.inputValue('#opportunity-location') === 'Santa Clara');
+  await jobsPanel.click('#save-opportunity-search');
+  await jobsPanel.waitForFunction(async () => (await chrome.storage.local.get('opportunitySearches')).opportunitySearches.length === 1);
+  check('saved searches stay in local browser storage', await jobsPanel.locator('#opportunity-search-list').textContent().then(text => text.includes('Machine Learning Engineer')));
+  await jobsPanel.click('#read-job-posting');
+  await jobsPanel.waitForFunction(() => document.getElementById('job-read-status').textContent.includes('Listing read'), null, { timeout: 5000 });
+  check('user-triggered listing read extracts public structured job data for review',
+    await jobsPanel.inputValue('#job-title') === 'Machine Learning Engineer Intern'
+      && await jobsPanel.inputValue('#job-company') === 'NVIDIA'
+      && await jobsPanel.inputValue('#job-location') === 'Santa Clara, California, United States');
+  await jobsPanel.click('#save-opportunity');
+  await jobsPanel.waitForFunction(async () => (await chrome.storage.local.get('opportunities')).opportunities.length === 1);
+  const savedListing = await jobsPanel.evaluate(async () => (await chrome.storage.local.get('opportunities')).opportunities[0]);
+  check('saving a structured listing preserves employment type and posting date',
+    savedListing.employmentType === 'INTERN' && savedListing.datePosted === '2026-11-01');
+  check('saved listing has local profile-fit evidence and a source link',
+    (await jobsPanel.locator('.opportunity-item').textContent()).includes('Python')
+      && (await jobsPanel.locator('.opportunity-item').textContent()).includes('Source'));
+  await jobsPanel.locator('.opportunity-email summary').click();
+  await jobsPanel.fill('.opportunity-email input', 'Riya Sharma');
+  await jobsPanel.click('.opportunity-email button');
+  await jobsPanel.waitForFunction(async () => (await chrome.storage.local.get('opportunities')).opportunities[0]?.emailDraft.includes('Subject: Interest in'));
+  const draft = await jobsPanel.inputValue('.opportunity-email textarea');
+  check('cold email draft uses the reviewed role and user profile without guessing a contact',
+    draft.includes('Hello Riya Sharma,') && draft.includes('NVIDIA') && draft.includes('RAG systems'));
+  await jobsPanel.locator('.opportunity-item select').selectOption('applied');
+  await jobsPanel.waitForFunction(async () => (await chrome.storage.local.get('opportunities')).opportunities[0]?.status === 'applied');
+  check('application status persists in the opportunity record',
+    (await jobsPanel.locator('.opportunity-item select').inputValue()) === 'applied');
+  await jobsPanel.locator('#opportunity-list').scrollIntoViewIfNeeded();
+  await shot(jobsPanel, 'jobs-opportunities-400');
+  await jobsPanel.setViewportSize({ width: 320, height: 900 });
+  await shot(jobsPanel, 'jobs-opportunities-320');
+  const narrowOverflow = await jobsPanel.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  check('Jobs panel fits a narrow 320px side-panel viewport without horizontal overflow', !narrowOverflow);
+  await jobsPanel.setViewportSize({ width: 400, height: 900 });
+  await jobsPanel.click('#tabbtn-tracker');
+  check('the Tracker combines saved applications with outreach contacts',
+    await jobsPanel.locator('#application-tracker-list').textContent().then(text => text.includes('NVIDIA'))
+      && await jobsPanel.locator('#application-tracker-list select').inputValue() === 'applied');
+  await jobsPanel.click('#tabbtn-opportunities');
+  await jobsPanel.getByRole('button', { name: 'Find people at company' }).click();
+  await jobPage.waitForURL(/search\/results\/people.*NVIDIA/i, { timeout: 5000 });
+  check('company contact discovery opens a reachable LinkedIn people search',
+    jobPage.url().includes('NVIDIA') && jobPage.url().includes('network='));
 } catch (err) {
   console.error('\nTest run crashed:', err);
   results.push({ name: 'run completed', ok: false });

@@ -9,6 +9,11 @@ import {
   FIND_SCOPES, CONNECTIONS_URL, applyGreeting, detectAddress, firstNameOf,
 } from './lib/shared.js';
 import { extractPdfLinks, classifyLinks } from './lib/pdflinks.js';
+import {
+  OPPORTUNITY_STATUSES, buildOpportunitySearches, createColdEmailDraft, extractOpportunity,
+  getOpportunities, saveOpportunity, updateOpportunity, deleteOpportunity,
+  getOpportunitySearches, saveOpportunitySearch, deleteOpportunitySearch, scoreOpportunity, opportunitiesToCsv,
+} from './lib/opportunities.js';
 
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -26,6 +31,9 @@ const state = {
   hookSelectionFor: null,
   insertedFor: null,
   trackerFilter: 'all',
+  opportunities: [],
+  opportunitySearches: [],
+  opportunitySearchInitialized: false,
   scan: null,           // { pageUrl, people: [...] } from the last "Scan this page" (raw, scored at render time)
   contactsMap: new Map(), // tracker entries by profile key, so already-contacted people sink
   selected: new Set(),  // keys picked in the People tab
@@ -111,7 +119,7 @@ function setSeg(container, value) {
 const segValue = container => [...container.children].find(b => b.getAttribute('aria-checked') === 'true')?.dataset.value;
 
 // ─── Tabs ─────────────────────────────────────────────────────────────────────
-const TABS = ['compose', 'people', 'tracker', 'forms', 'settings'];
+const TABS = ['compose', 'people', 'opportunities', 'tracker', 'forms', 'settings'];
 function showTab(name) {
   for (const t of TABS) {
     const on = t === name;
@@ -122,6 +130,7 @@ function showTab(name) {
   }
   if (name === 'tracker') renderTracker();
   if (name === 'people') renderPeople();
+  if (name === 'opportunities') void renderOpportunities();
 }
 function bindTabs() {
   TABS.forEach((t, i) => {
@@ -1269,7 +1278,7 @@ function contactCard(c, due) {
 }
 
 async function renderTracker() {
-  const contacts = await getContacts();
+  const [contacts, opportunities] = await Promise.all([getContacts(), getOpportunities()]);
   const days = state.settings.followUpDays;
   const now = Date.now();
   const dueIds = new Set(contacts.filter(c => isFollowUpDue(c, days, now)).map(c => c.id));
@@ -1303,8 +1312,12 @@ async function renderTracker() {
     .filter(c => f === 'all' || (f === 'due' ? dueIds.has(c.id) : c.status === f))
     .sort((a, b) => (dueIds.has(b.id) - dueIds.has(a.id)) || (b.updatedAt - a.updatedAt));
   $('contact-list').replaceChildren(...list.map(c => contactCard(c, dueIds.has(c.id))));
+  $('application-count').textContent = `${opportunities.length} saved`;
+  $('application-tracker-list').replaceChildren(...opportunities.map(opportunityCard));
+  $('applications-empty').hidden = !contacts.length || opportunities.length > 0;
+  $('export-applications-btn').hidden = opportunities.length === 0;
 
-  $('tracker-empty').hidden = list.length > 0;
+  $('tracker-empty').hidden = list.length > 0 || contacts.length === 0 && opportunities.length > 0;
   $('filters').hidden = contacts.length === 0;
   $('stats').hidden = contacts.length === 0;
   $('export-btn').hidden = contacts.length === 0;
@@ -1333,6 +1346,299 @@ function bindTracker() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  $('export-applications-btn').addEventListener('click', async () => {
+    const csv = opportunitiesToCsv(await getOpportunities());
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const a = h('a', { href: url, download: `conectere-applications-${new Date().toISOString().slice(0, 10)}.csv` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+}
+
+// ─── Opportunity discovery and application tracking ───────────────────────────
+function opportunitySearchForm() {
+  return {
+    roles: $('opportunity-roles').value.trim(),
+    companies: $('opportunity-companies').value.trim(),
+    location: $('opportunity-location').value.trim(),
+    when: $('opportunity-when').value.trim(),
+  };
+}
+
+function initializeOpportunitySearchForm() {
+  if (state.opportunitySearchInitialized) return;
+  const targets = state.settings.targets || {};
+  $('opportunity-roles').value = targets.roles || '';
+  $('opportunity-companies').value = targets.industries || '';
+  $('opportunity-location').value = targets.where || '';
+  $('opportunity-when').value = targets.when || '';
+  state.opportunitySearchInitialized = true;
+}
+
+async function openOpportunitySearchSet(search) {
+  const sources = buildOpportunitySearches(search);
+  let opened = 0;
+  try {
+    for (const [index, source] of sources.entries()) {
+      await chrome.tabs.create({ url: source.url, active: index === 0 });
+      opened++;
+    }
+  } catch (error) {
+    setStatus('opportunity-search-status', 'bad',
+      `Opened ${opened} of ${sources.length} searches. ${error?.message || String(error)}`);
+    return;
+  }
+  setStatus('opportunity-search-status', 'ok',
+    `Opened ${sources.length} source searches. Page through each source; only your search terms were shared.`);
+}
+
+function renderOpportunitySearches(searches) {
+  state.opportunitySearches = searches;
+  $('opportunity-search-list').replaceChildren(...searches.map(search => {
+    const summary = [
+      search.roles,
+      search.companies,
+      search.location,
+      search.when,
+    ].filter(Boolean).join(' · ');
+    return h('div', { class: 'opportunity-search' },
+      h('div', {},
+        h('strong', {}, search.roles || search.companies),
+        h('span', {}, summary)),
+      h('div', { class: 'opportunity-actions' },
+        h('button', { type: 'button', class: 'link', onclick: () => {
+          void openOpportunitySearchSet(search).catch(error => {
+            setStatus('opportunity-search-status', 'bad', error?.message || String(error));
+          });
+        } }, 'Run'),
+        h('button', { type: 'button', class: 'link danger', onclick: async () => {
+          try {
+            await deleteOpportunitySearch(search.id);
+            await renderOpportunities();
+          } catch (error) {
+            setStatus('opportunity-search-status', 'bad', error?.message || String(error));
+          }
+        } }, 'Remove')));
+  }));
+}
+
+function opportunityCard(job) {
+  const fit = scoreOpportunity(job, {
+    applicationProfile: state.settings.applicationProfile,
+    userBio: state.settings.userBio,
+    resumeDigest: state.settings.resumeDigest,
+  }, state.settings.targets);
+  const status = h('select', {
+    class: 'status-select',
+    'aria-label': `Application status for ${job.title} at ${job.company}`,
+    onchange: async event => {
+      try {
+        await updateOpportunity(job.id, { status: event.currentTarget.value });
+        toast(`${job.title} marked ${OPPORTUNITY_STATUSES[event.currentTarget.value].toLowerCase()}.`);
+      } catch (error) {
+        setStatus('job-read-status', 'bad', error?.message || String(error));
+      }
+    },
+  }, ...Object.entries(OPPORTUNITY_STATUSES).map(([value, label]) => h('option', { value }, label)));
+  status.value = job.status;
+
+  const remove = h('button', { type: 'button', class: 'link danger' }, 'Remove');
+  remove.addEventListener('click', async () => {
+    if (!remove.dataset.armed) {
+      remove.dataset.armed = '1';
+      remove.textContent = 'Click again to remove';
+      setTimeout(() => {
+        delete remove.dataset.armed;
+        remove.textContent = 'Remove';
+      }, 3000);
+      return;
+    }
+    try {
+      await deleteOpportunity(job.id);
+      await renderOpportunities();
+    } catch (error) {
+      setStatus('job-read-status', 'bad', error?.message || String(error));
+    }
+  });
+
+  const title = job.url
+    ? h('a', { class: 'opportunity-title opportunity-source', href: job.url, target: '_blank', rel: 'noopener noreferrer' }, job.title)
+    : h('strong', { class: 'opportunity-title' }, job.title);
+  const fitChip = fit.score == null
+    ? h('span', { class: 'fit-chip low' }, 'Add profile details')
+    : h('span', { class: `fit-chip${fit.score < 30 ? ' low' : ''}`, title: fit.evidence.join(' · ') }, `${fit.score}% fit`);
+  const peopleSearch = h('button', {
+    type: 'button',
+    class: 'link',
+    onclick: () => {
+      const company = job.company.trim();
+      const keywords = `${company} (recruiter OR "talent acquisition" OR "hiring manager" OR founder)`;
+      void openSearch(peopleSearchUrl(keywords, { scope: state.settings.findScope || 'reachable' }), `Searching LinkedIn for people at ${company}…`)
+        .catch(error => setStatus('job-read-status', 'bad', error?.message || String(error)));
+    },
+  }, 'Find people at company');
+
+  const contactName = h('input', {
+    class: 'input',
+    type: 'text',
+    maxlength: '100',
+    placeholder: 'Contact name, if known',
+    value: job.contactName || '',
+    'aria-label': `Contact name for ${job.company}`,
+  });
+  const emailDraft = h('textarea', {
+    class: 'input',
+    rows: '7',
+    maxlength: '5000',
+    placeholder: 'Your editable email draft will appear here.',
+    'aria-label': `Cold email draft for ${job.company}`,
+  });
+  emailDraft.value = job.emailDraft || '';
+  emailDraft.addEventListener('change', async () => {
+    try { await updateOpportunity(job.id, { emailDraft: emailDraft.value }); }
+    catch (error) { setStatus('job-read-status', 'bad', error?.message || String(error)); }
+  });
+  const draftDetails = h('details', {
+    class: 'opportunity-email',
+    open: Boolean(job.emailDraft),
+  },
+  h('summary', {}, 'Prepare cold email'),
+  h('p', { class: 'hint' }, 'Uses only this listing and details you approved in Settings. It will not guess a person or email address. Review and edit before copying.'),
+  h('label', { class: 'label' }, 'Contact name (optional)', contactName),
+  h('button', { type: 'button', class: 'btn small', onclick: async () => {
+    try {
+      const draft = createColdEmailDraft(job, state.settings, contactName.value);
+      await updateOpportunity(job.id, { contactName: contactName.value.trim(), emailDraft: draft });
+      emailDraft.value = draft;
+      draftDetails.open = true;
+      toast('Email draft saved for review.');
+    } catch (error) {
+      setStatus('job-read-status', 'bad', error?.message || String(error));
+    }
+  } }, 'Draft email'),
+  emailDraft,
+  h('div', { class: 'opportunity-email-actions' },
+    h('button', { type: 'button', class: 'btn small', onclick: async () => {
+      if (!emailDraft.value.trim()) { toast('Draft an email first.'); return; }
+      if (await copyText(emailDraft.value)) toast('Email draft copied.');
+      else toast('Could not copy. Select the draft text and copy it.');
+    } }, 'Copy draft')));
+
+  return h('article', { class: 'opportunity-item' },
+    h('div', { class: 'opportunity-head' },
+      h('div', { class: 'opportunity-copy' },
+        title,
+        h('div', { class: 'opportunity-company' }, job.company),
+        h('div', { class: 'opportunity-meta' }, [job.location, job.employmentType, job.datePosted && `Posted ${job.datePosted}`].filter(Boolean).join(' · '))),
+      fitChip),
+    h('ul', { class: 'opportunity-evidence' }, ...fit.evidence.map(item => h('li', {}, item))),
+    h('div', { class: 'opportunity-actions' },
+      status,
+      peopleSearch,
+      remove,
+      job.url ? h('a', { class: 'opportunity-source', href: job.url, target: '_blank', rel: 'noopener noreferrer' }, 'Source') : null),
+    draftDetails);
+}
+
+async function renderOpportunities() {
+  initializeOpportunitySearchForm();
+  try {
+    const [opportunities, searches] = await Promise.all([getOpportunities(), getOpportunitySearches()]);
+    state.opportunities = opportunities;
+    renderOpportunitySearches(searches);
+    $('opportunity-count').textContent = `${opportunities.length} saved`;
+    $('opportunity-list').replaceChildren(...opportunities.map(opportunityCard));
+    $('opportunity-empty').hidden = opportunities.length > 0;
+  } catch (error) {
+    setStatus('job-read-status', 'bad', `Could not load saved opportunities: ${error?.message || String(error)}`);
+  }
+}
+
+async function readJobPostingFromPage() {
+  const button = $('read-job-posting');
+  const tabId = state.tabId;
+  const pageUrl = state.tabUrl;
+  if (!tabId || !pageUrl) {
+    setStatus('job-read-status', 'bad', 'Open a job listing in the current tab first.');
+    return;
+  }
+  let origin;
+  try { origin = new URL(pageUrl).origin; }
+  catch { setStatus('job-read-status', 'bad', 'This page does not have a supported web address.'); return; }
+  if (!origin.startsWith('https://')) {
+    setStatus('job-read-status', 'bad', 'Job listing access is available on HTTPS websites only.');
+    return;
+  }
+
+  button.disabled = true;
+  setStatus('job-read-status', 'wait', `Requesting access to ${new URL(origin).host}…`);
+  try {
+    const granted = await chrome.permissions.request({ origins: [`${origin}/*`] });
+    if (!granted) throw new Error('Site access was not granted. You can still add the listing manually.');
+    const currentTab = await chrome.tabs.get(tabId);
+    if (!currentTab?.url || currentTab.url !== pageUrl) {
+      throw new Error('This tab navigated. Reopen the job listing and read it again.');
+    }
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['opportunity_assist.js'] });
+    const result = await chrome.tabs.sendMessage(tabId, { type: 'CONECTERE_READ_JOB_POSTING' });
+    if (!result?.ok) throw new Error(result?.error || 'Could not read this job listing.');
+    const job = extractOpportunity(result.jsonLdScripts, result.url);
+    if (!job) {
+      setStatus('job-read-status', 'bad', 'No supported public JobPosting data was found. Enter the listing details below to save it.');
+      return;
+    }
+    $('job-title').value = job.title;
+    $('job-company').value = job.company;
+    $('job-location').value = job.location;
+    $('job-url').value = job.url;
+    $('job-description').value = job.description;
+    $('job-employment-type').value = job.employmentType;
+    $('job-date-posted').value = job.datePosted;
+    setStatus('job-read-status', 'ok', 'Listing read from public structured data. Review the fields, then save it.');
+  } catch (error) {
+    setStatus('job-read-status', 'bad', error?.message || String(error));
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function bindOpportunityDiscovery() {
+  $('run-opportunity-search').addEventListener('click', () => {
+    void openOpportunitySearchSet(opportunitySearchForm()).catch(error => {
+      setStatus('opportunity-search-status', 'bad', error?.message || String(error));
+    });
+  });
+  $('save-opportunity-search').addEventListener('click', async () => {
+    try {
+      await saveOpportunitySearch(opportunitySearchForm());
+      await renderOpportunities();
+      setStatus('opportunity-search-status', 'ok', 'Search saved in this browser.');
+    } catch (error) {
+      setStatus('opportunity-search-status', 'bad', error?.message || String(error));
+    }
+  });
+  $('read-job-posting').addEventListener('click', readJobPostingFromPage);
+  $('opportunity-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    try {
+      await saveOpportunity({
+        title: $('job-title').value,
+        company: $('job-company').value,
+        location: $('job-location').value,
+        url: $('job-url').value.trim(),
+        description: $('job-description').value,
+        employmentType: $('job-employment-type').value,
+        datePosted: $('job-date-posted').value,
+      });
+      $('opportunity-form').reset();
+      setStatus('job-read-status', 'ok', 'Opportunity saved in this browser.');
+      await renderOpportunities();
+    } catch (error) {
+      setStatus('job-read-status', 'bad', error?.message || String(error));
+    }
   });
 }
 
@@ -1861,6 +2167,10 @@ async function onStorageChanged(changes, area) {
     if (changes.noteLimit) $('note-limit').value = String(state.settings.noteLimit);
     if (state.key) renderJob();
   }
+  if ((changes.opportunities || changes.opportunitySearches) && !$('tab-opportunities').hidden) {
+    await renderOpportunities();
+  }
+  if (changes.opportunities && !$('tab-tracker').hidden) await renderTracker();
   if (changes.contacts) {
     state.contactsMap = new Map((await getContacts()).map(c => [c.id, c]));
     if (!$('tab-people').hidden) renderPeople();
@@ -1886,6 +2196,7 @@ async function init() {
   bindTabs();
   bindCompose();
   bindTracker();
+  bindOpportunityDiscovery();
   bindFormAssist();
   bindPeople();
   bindQueue();
@@ -1897,6 +2208,7 @@ async function init() {
   renderQueueBar();
   state.contactsMap = new Map((await getContacts()).map(c => [c.id, c]));
   renderSettings();
+  await renderOpportunities();
   renderHeader();
   if (!isConfigured(state.settings)) showTab('settings');
   await refreshActiveTab();

@@ -23,6 +23,7 @@
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button type="button" role="tab" class="tab" id="tabbtn-compose" aria-controls="tab-compose" aria-selected="true">Compose</button>
     <button type="button" role="tab" class="tab" id="tabbtn-people" aria-controls="tab-people" aria-selected="false" tabindex="-1">People</button>
+    <button type="button" role="tab" class="tab" id="tabbtn-opportunities" aria-controls="tab-opportunities" aria-selected="false" tabindex="-1">Jobs</button>
     <button type="button" role="tab" class="tab" id="tabbtn-tracker" aria-controls="tab-tracker" aria-selected="false" tabindex="-1">
       Tracker <span class="tab-count" id="due-count" hidden></span>
     </button>
@@ -224,11 +225,79 @@
       <p class="hint" id="people-note" hidden>Drafts are written from the headline in the list. Open a person to check it, rewrite it from their full profile if you like, and send it yourself.</p>
     </section>
 
+    <!-- ── Opportunity discovery ───────────────────────────────────────────── -->
+    <section class="panel" id="tab-opportunities" role="tabpanel" aria-labelledby="tabbtn-opportunities" hidden>
+      <div class="card">
+        <h2 class="card-title">Find roles across the web</h2>
+        <p class="hint">Searches open in their original sources. Review results there, then save listings here. Search terms are your role, company, location, and timing preferences; profile matching stays in this browser.</p>
+        <label class="label" for="opportunity-roles">Roles or keywords</label>
+        <input id="opportunity-roles" class="input" type="text" placeholder="SDE, AI/ML engineer, software internship" />
+        <label class="label" for="opportunity-companies">Companies or industries <span class="optional">(optional)</span></label>
+        <input id="opportunity-companies" class="input" type="text" placeholder="Apple, NVIDIA, startups, fintech" />
+        <div class="field-row">
+          <label class="field"><span class="label">Location</span><input id="opportunity-location" class="input" type="text" placeholder="Bengaluru, remote, United States" /></label>
+          <label class="field"><span class="label">Timing <span class="optional">(optional)</span></span><input id="opportunity-when" class="input" type="text" placeholder="Summer 2027" /></label>
+        </div>
+        <div class="row">
+          <button type="button" class="btn primary" id="run-opportunity-search">Open source searches</button>
+          <button type="button" class="btn" id="save-opportunity-search">Save search</button>
+        </div>
+        <div class="field-status" id="opportunity-search-status" role="status" aria-live="polite"></div>
+        <div id="opportunity-search-list"></div>
+        <p class="hint">Sources limit what they index and show; results are not exhaustive. Saved searches are manual to rerun—Conectere does not scrape boards in the background or promise automatic alerts.</p>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Save a listing to your job tracker</h2>
+        <p class="hint">On a job detail page, read its public JobPosting data with your approval for that site. If the site has no supported structured listing, enter the details yourself.</p>
+        <button type="button" class="btn" id="read-job-posting">Read listing on this page</button>
+        <div class="field-status" id="job-read-status" role="status" aria-live="polite"></div>
+        <form id="opportunity-form">
+          <input id="job-employment-type" type="hidden" />
+          <input id="job-date-posted" type="hidden" />
+          <label class="label" for="job-title">Job title</label>
+          <input id="job-title" class="input" type="text" maxlength="240" required />
+          <label class="label" for="job-company">Company</label>
+          <input id="job-company" class="input" type="text" maxlength="200" required />
+          <div class="field-row">
+            <label class="field"><span class="label">Location</span><input id="job-location" class="input" type="text" maxlength="240" /></label>
+            <label class="field"><span class="label">Source URL</span><input id="job-url" class="input" type="url" placeholder="https://…" /></label>
+          </div>
+          <label class="label" for="job-description">Description <span class="optional">(optional)</span></label>
+          <textarea id="job-description" class="input" rows="4" maxlength="10000"></textarea>
+          <button type="submit" class="btn primary block" id="save-opportunity">Save opportunity</button>
+        </form>
+      </div>
+
+      <div>
+        <div class="section-head">
+          <h2 class="card-title">Saved opportunities</h2>
+          <span class="counter" id="opportunity-count"></span>
+        </div>
+        <div id="opportunity-list"></div>
+        <div class="empty" id="opportunity-empty" hidden>
+          <p class="empty-title">No saved roles yet</p>
+          <p class="empty-text">Search a source, review a listing, then save it here to compare fit and track your next step.</p>
+        </div>
+      </div>
+    </section>
+
     <!-- ── Tracker ─────────────────────────────────────────────────────────── -->
     <section class="panel" id="tab-tracker" role="tabpanel" aria-labelledby="tabbtn-tracker" hidden>
       <div class="stats" id="stats"></div>
       <div class="filters" id="filters" role="radiogroup" aria-label="Filter contacts"></div>
       <div id="contact-list"></div>
+      <section class="application-tracker">
+        <div class="section-head">
+          <h2 class="card-title">Applications</h2>
+          <span class="counter" id="application-count"></span>
+        </div>
+        <div id="application-tracker-list"></div>
+        <p class="saved-opportunities-empty" id="applications-empty" hidden>No applications saved yet. Find a role in Jobs to add it here.</p>
+        <div class="tracker-foot">
+          <button type="button" class="btn small" id="export-applications-btn" hidden>Export applications CSV</button>
+        </div>
+      </section>
       <div class="empty" id="tracker-empty" hidden>
         <p class="empty-title" id="tracker-empty-title">No one here yet</p>
         <p class="empty-text" id="tracker-empty-text">Every message you write is saved here so you can track who replied and when to follow up.</p>
