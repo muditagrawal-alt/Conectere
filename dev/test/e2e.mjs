@@ -24,7 +24,7 @@ function check(name, cond, detail = '') {
 const section = t => console.log(`\n${t}`);
 
 // ─── Mock servers ─────────────────────────────────────────────────────────────
-const calls = { anthropic: [], openai: [], gemini: [] };
+const calls = { anthropic: [], openai: [], gemini: [], other: [] };
 const mock = { anthropicDelay: 0 };
 
 const HOOKS_TOM = [
@@ -132,6 +132,20 @@ async function geminiHandler(route) {
   return json(route, { candidates: [{ content: { role: 'model', parts: [{ text: reply }] }, finishReason: 'STOP' }], modelVersion: 'gemini-3.5-flash-lite' });
 }
 
+async function otherHandler(route) {
+  const req = route.request();
+  const body = req.postDataJSON();
+  calls.other.push({ url: req.url(), headers: req.headers(), body });
+  if (body.model === 'malformed-response') {
+    return route.fulfill({ status: 200, contentType: 'application/json', body: 'not json' });
+  }
+  const text = "Hi Tom,\nI saw your work at Wise and am finishing my MSc in analytics. Would you be open to a short chat about your team's work?\nAarav";
+  return json(route, {
+    model: body.model,
+    choices: [{ message: { role: 'assistant', content: text }, finish_reason: 'stop' }],
+  });
+}
+
 async function setupRoutes(ctx) {
   // Followers opened from the review queue get a simple profile page of their own.
   const FOLLOWER_PAGES = {
@@ -161,6 +175,7 @@ async function setupRoutes(ctx) {
     if (!file) return route.fulfill({ status: 404, body: 'not found' });
     return route.fulfill({ status: 200, contentType: 'text/html', body: fs.readFileSync(path.join(FIX, file)) });
   });
+  await ctx.route('https://www.linkedin.com/v1/chat/completions', otherHandler);
   await ctx.route('https://mail.google.com/**', route => route.fulfill({ contentType: 'text/html', body: '<title>Gmail (test)</title>' }));
   await ctx.route('https://community.example.test/**', route => route.fulfill({
     status: 200, contentType: 'text/html', body: fs.readFileSync(path.join(FIX, 'general-form.html')),
@@ -169,6 +184,7 @@ async function setupRoutes(ctx) {
   await ctx.route('https://api.anthropic.com/**', anthropicHandler);
   await ctx.route('https://api.openai.com/**', openaiHandler);
   await ctx.route('https://generativelanguage.googleapis.com/**', geminiHandler);
+  await ctx.route('https://llm.example.test/**', otherHandler);
 }
 
 // ─── Harness ──────────────────────────────────────────────────────────────────
@@ -511,6 +527,62 @@ try {
     await panel2.inputValue('#message'));
   check('panel shows the model that actually wrote it', (await panel2.textContent('#quota')).includes('gemini-3.5-flash-lite'));
   await shot(panel2, '12-gemini-fallback');
+
+  section('Other OpenAI-compatible provider');
+  await panel2.click('#tabbtn-settings');
+  await panel2.click('#provider-seg button[data-value="other"]');
+  check('Other provider shows endpoint and text-only capability details',
+    await panel2.isVisible('#other-provider-settings')
+      && (await panel2.textContent('#other-provider-note')).includes('PDF uploads are not supported'));
+  check('Other disables research mode because it has no web-search adapter',
+    await panel2.isDisabled('#research')
+      && (await panel2.textContent('#research-hint')).includes('Not available'));
+  await panel2.fill('#other-base-url', 'http://llm.example.test/v1');
+  await panel2.fill('#model', 'test-model');
+  await panel2.fill('#api-key', 'sk-other-test');
+  await panel2.click('#test-key-btn');
+  check('Other rejects non-HTTPS public endpoints before requesting access',
+    (await panel2.textContent('#key-status')).includes('must use HTTPS') && calls.other.length === 0,
+    `status=${await panel2.textContent('#key-status')} calls=${calls.other.length}`);
+  await panel2.fill('#other-base-url', 'https://www.linkedin.com/v1');
+  await panel2.click('#test-key-btn');
+  await panel2.waitForFunction(() => document.getElementById('key-status').textContent.includes('Working'), null, { timeout: 5000 }).catch(() => {});
+  check('Other key test completes', (await panel2.textContent('#key-status')).includes('Working'), await panel2.textContent('#key-status'));
+  await panel2.fill('#model', 'malformed-response');
+  await panel2.click('#test-key-btn');
+  await panel2.waitForFunction(() => document.getElementById('key-status').textContent.includes('unreadable response'), null, { timeout: 5000 }).catch(() => {});
+  check('Other reports malformed successful responses clearly',
+    (await panel2.textContent('#key-status')).includes('unreadable response'),
+    await panel2.textContent('#key-status'));
+  await panel2.fill('#model', 'test-model');
+  await panel2.click('#test-key-btn');
+  await panel2.waitForFunction(() => document.getElementById('key-status').textContent.includes('Working'), null, { timeout: 5000 }).catch(() => {});
+  const otherStored = await panel2.evaluate(() => chrome.storage.local.get(['provider', 'otherKey', 'otherBaseUrl', 'otherModel', 'openaiKey']));
+  check('Other key format stays with Other instead of being auto-routed to OpenAI',
+    otherStored.provider === 'other' && otherStored.otherKey === 'sk-other-test'
+      && otherStored.otherBaseUrl === 'https://www.linkedin.com/v1'
+      && otherStored.otherModel === 'test-model' && otherStored.openaiKey === 'sk-openai-test');
+  const otherRepair = await panel2.evaluate(async () => {
+    const { repairMisfiledKeys } = await import(chrome.runtime.getURL('lib/shared.js'));
+    const changed = await repairMisfiledKeys();
+    return { changed, ...(await chrome.storage.local.get(['provider', 'otherKey', 'openaiKey'])) };
+  });
+  check('startup key repair leaves custom provider keys under Other',
+    !otherRepair.changed && otherRepair.provider === 'other'
+      && otherRepair.otherKey === 'sk-other-test' && otherRepair.openaiKey === 'sk-openai-test');
+  await panel2.click('#tabbtn-compose');
+  await setResearch(panel2, false);
+  await panel2.click('#write-btn');
+  await panel2.waitForFunction(() => document.getElementById('message').value.includes("team's work"), null, { timeout: 8000 }).catch(() => {});
+  check('Other provider writes a message through its custom endpoint',
+    (await panel2.inputValue('#message')).includes("team's work"),
+    `message=${await panel2.inputValue('#message')} error=${await panel2.textContent('#error')} calls=${calls.other.length}`);
+  const otherCall = calls.other.at(-1);
+  check('Other sends OpenAI-compatible chat completions with selected model and bearer key',
+    otherCall.url === 'https://www.linkedin.com/v1/chat/completions'
+      && otherCall.body.model === 'test-model'
+      && otherCall.headers.authorization === 'Bearer sk-other-test'
+      && otherCall.body.messages.some(message => message.role === 'system'));
 
   section('Key goes to the right provider');
   // Leave an old error on Compose, like the one a mis-routed key leaves behind.
@@ -994,7 +1066,7 @@ try {
   check('existing users keep their Anthropic key (AI mode)', v31.moved && v31.engine === 'own' && v31.provider === 'anthropic' && v31.anthropicKey === 'sk-ant-from-v31' && v31.userApiKey === undefined);
   const legacyMode = await panel2.evaluate(async () => {
     const m = await import('./lib/shared.js');
-    await chrome.storage.local.remove(['anthropicKey', 'openaiKey', 'geminiKey']);
+    await chrome.storage.local.remove(['anthropicKey', 'openaiKey', 'geminiKey', 'otherKey']);
     await chrome.storage.local.set({
       engine: 'ark', provider: 'openai', openaiKey: 'sk-openai-existing',
       licenseKey: 'old-license', licenseCheck: { valid: true },
@@ -1002,7 +1074,7 @@ try {
     await m.migrateLegacySettings();
     const retained = await chrome.storage.local.get(['engine', 'openaiKey', 'licenseKey', 'licenseCheck']);
     await chrome.storage.local.set({ engine: 'ark' });
-    await chrome.storage.local.remove(['anthropicKey', 'openaiKey', 'geminiKey']);
+    await chrome.storage.local.remove(['anthropicKey', 'openaiKey', 'geminiKey', 'otherKey']);
     await m.migrateLegacySettings();
     const withoutProviderKey = await chrome.storage.local.get(['engine', 'licenseKey', 'licenseCheck']);
     return { retained, withoutProviderKey };

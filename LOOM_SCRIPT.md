@@ -20,8 +20,8 @@ The people using this are students writing to recruiters and alumni for internsh
 things stood out.
 
 It reads the current LinkedIn profile layout, stays open as a side panel, and can insert a reviewed draft into
-LinkedIn's composer. It works in Free mode without a key, or uses a Claude, OpenAI, or Gemini key that the user
-provides. Conectere has no licensing service or external project integration.
+LinkedIn's composer. It works in Free mode without a key, or uses a Claude, OpenAI, Gemini, or OpenAI-compatible API
+key that the user provides. Conectere has no licensing service or external project integration.
 
 ## 3. Demo (1:05–3:55)
 
@@ -91,8 +91,8 @@ And with no key at all, it still writes notes with the same shape, instantly.
 
 It's a plain Manifest V3 extension with no framework. Every job runs
 in the background and is saved, so closing the panel or switching tabs never loses a draft. Behind one interface there
-are two writing paths: free templates and a user-owned provider key (Claude through the official SDK, plus OpenAI and
-Gemini, with a fallback when Gemini's free tier is busy).
+are two writing paths: free templates and a user-owned provider key (Claude through the official SDK, OpenAI,
+Gemini, or an OpenAI-compatible endpoint, with a fallback when Gemini's free tier is busy).
 
 I tested it with automated end-to-end checks in Chromium, using LinkedIn-shaped pages and mocked
 AI providers. And I checked it on my real LinkedIn, read-only. That's how I found the layout changes and the new note

@@ -335,6 +335,12 @@
 
         <div id="own-settings" hidden>
           <div class="seg wide" id="provider-seg" role="radiogroup" aria-label="Provider"></div>
+          <div id="other-provider-settings" hidden>
+            <label class="label" for="other-base-url">OpenAI-compatible API base URL</label>
+            <input id="other-base-url" class="input mono" type="url" autocomplete="off" spellcheck="false"
+              placeholder="https://api.example.com/v1" />
+            <p class="hint">The endpoint must support POST /chat/completions. HTTPS is required except for localhost.</p>
+          </div>
           <label class="label" for="api-key">API key</label>
           <div class="row">
             <input id="api-key" class="input mono" type="password" autocomplete="off" spellcheck="false" />
@@ -347,9 +353,9 @@
           <p class="hint" id="provider-note" hidden>Free keys from Google AI Studio work. On the free tier Google may use what
             you send (profile text, your resume) to improve its products, and busy hours can slow it down; the extension
             falls back to another Flash model when one is overloaded.</p>
+          <p class="hint" id="other-provider-note" hidden>This adapter sends text using the OpenAI Chat Completions format. Provider-specific web search and PDF uploads are not supported; your saved profile details still work.</p>
           <div class="disclaimer">
-            <strong>About this mode.</strong> Requests go straight from your browser to the provider (Anthropic, OpenAI
-            or Google) and are billed to your account. Your key is stored only in this browser and is never sent anywhere else.
+            <strong>About this mode.</strong> Requests go straight from your browser to the selected provider and are billed to your account. Your key is stored only in this browser and is never sent anywhere else.
             Conectere is a standalone project; your key is used only for the provider you select.
           </div>
         </div>
@@ -388,7 +394,7 @@
           <button type="button" class="btn small" id="extract-resume-btn">Extract profile</button>
           <button type="button" class="link danger" id="resume-remove">Remove</button>
         </div>
-        <p class="hint">Extract profile sends the PDF to your selected AI provider when you click it. Review extracted values and choose what to save.</p>
+        <p class="hint" id="resume-extract-hint">Extract profile sends the PDF to your selected AI provider when you click it. Review extracted values and choose what to save.</p>
         <div class="field-status" id="resume-extract-status" role="status" aria-live="polite"></div>
         <div id="resume-extract-review" hidden>
           <div class="form-field-list" id="resume-extract-fields"></div>

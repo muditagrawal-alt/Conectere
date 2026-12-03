@@ -8,6 +8,7 @@ import {
   MY_STAGES, LINK_FIELDS, TARGET_PEOPLE, splitSubject, scorePerson, contactForPerson, possibleContactMatch, renameContact, hiringSearches, peopleSearchUrl,
   FIND_SCOPES, CONNECTIONS_URL, applyGreeting, detectAddress, firstNameOf,
 } from './lib/shared.js';
+import { otherProviderOrigin } from './lib/other.js';
 import { extractPdfLinks, classifyLinks } from './lib/pdflinks.js';
 import {
   OPPORTUNITY_STATUSES, buildOpportunitySearches, createColdEmailDraft, extractOpportunity,
@@ -34,6 +35,7 @@ const state = {
   opportunities: [],
   opportunitySearches: [],
   opportunitySearchInitialized: false,
+  keyStatusOverride: false,
   scan: null,           // { pageUrl, people: [...] } from the last "Scan this page" (raw, scored at render time)
   contactsMap: new Map(), // tracker entries by profile key, so already-contacted people sink
   selected: new Set(),  // keys picked in the People tab
@@ -477,6 +479,7 @@ function renderReadCheck() {
 
 function renderCompose() {
   renderHeader();
+  renderResearchAvailability();
   $('no-profile').hidden = Boolean(state.key);
   $('compose').hidden = !state.key;
   if (!state.key) { clearInterval(state.elapsedTimer); return; }
@@ -487,6 +490,18 @@ function renderCompose() {
   renderReadCheck();
   renderLinksHint();
   renderTargetCard();
+}
+
+function renderResearchAvailability() {
+  const unavailable = state.settings.provider === 'other';
+  $('research').disabled = unavailable;
+  $('research-hint').textContent = unavailable
+    ? 'Not available with the OpenAI-compatible provider'
+    : 'finds recent news to mention · ~20s';
+  if (unavailable && $('research').checked) {
+    $('research').checked = false;
+    saveForm();
+  }
 }
 
 function renderJourney() {
@@ -1755,6 +1770,7 @@ function setStatus(id, tone, text) {
 }
 
 function renderKeyStatus() {
+  if (state.keyStatusOverride) return;
   const s = state.settings;
   const check = s.keyChecks?.[s.provider];
   if (!activeApiKey(s)) setStatus('key-status', '', '');
@@ -1767,7 +1783,10 @@ function renderResume() {
   $('resume-row').hidden = !s.resumeFileName;
   $('drop').hidden = Boolean(s.resumeFileName);
   $('resume-name').textContent = s.resumeFileName ? `✓ ${s.resumeFileName}` : '';
-  $('extract-resume-btn').disabled = !s.resumeBase64 || s.engine !== 'own' || !activeApiKey(s);
+  $('extract-resume-btn').disabled = !s.resumeBase64 || s.engine !== 'own' || !activeApiKey(s) || s.provider === 'other';
+  $('resume-extract-hint').textContent = s.provider === 'other'
+    ? 'Other providers use a text-only API; enter profile details manually or choose a provider that supports PDF input.'
+    : 'Extract profile sends the PDF to your selected AI provider when you click it. Review extracted values and choose what to save.';
   const showDigest = s.engine === 'own' && Boolean(s.resumeBase64);
   $('digest-wrap').hidden = !showDigest;
   if (showDigest && document.activeElement !== $('digest')) {
@@ -1905,6 +1924,7 @@ async function clearErrorJobs() {
 
 async function switchProvider(provider, key) {
   const prev = state.settings.provider;
+  state.keyStatusOverride = false;
   const patch = { provider };
   if (key) {
     patch[`${provider}Key`] = key;
@@ -1915,6 +1935,7 @@ async function switchProvider(provider, key) {
   await saveSettings(patch);
   renderSettings();
   renderHeader();
+  renderCompose();
   await clearErrorJobs();
 }
 
@@ -1935,8 +1956,11 @@ function renderSettings() {
   $('api-key').value = activeApiKey(s) || '';
   $('api-key').placeholder = PROVIDERS[s.provider].keyHint;
   $('model').value = activeModel(s);
-  $('model').placeholder = PROVIDERS[s.provider].defaultModel;
+  $('model').placeholder = s.provider === 'other' ? 'e.g. llama-3.3-70b' : PROVIDERS[s.provider].defaultModel;
   $('provider-note').hidden = s.provider !== 'gemini';
+  $('other-provider-settings').hidden = s.provider !== 'other';
+  $('other-provider-note').hidden = s.provider !== 'other';
+  $('other-base-url').value = s.otherBaseUrl || '';
   renderKeyStatus();
 
   $('user-name').value = s.userName || '';
@@ -1977,7 +2001,7 @@ async function fillLinksFromResume() {
 
 async function maybeBuildDigest() {
   const s = state.settings;
-  if (s.engine !== 'own' || !s.resumeBase64 || !activeApiKey(s) || s.resumeDigest) return;
+  if (s.engine !== 'own' || s.provider === 'other' || !s.resumeBase64 || !activeApiKey(s) || s.resumeDigest) return;
   $('digest').placeholder = 'Summarising your resume…';
   const res = await send({ type: 'BUILD_DIGEST' });
   if (!res.ok) $('digest').placeholder = `Couldn't summarise your resume yet: ${res.error}`;
@@ -2012,6 +2036,8 @@ function bindSettings() {
   $('api-key').addEventListener('change', () => saveSettings({ [keyField(state.settings)]: $('api-key').value.trim() }));
   // Pasting a key picks the matching provider, so a Gemini key never goes to Claude.
   $('api-key').addEventListener('input', () => {
+    state.keyStatusOverride = false;
+    if (state.settings.provider === 'other') return;
     const key = $('api-key').value.trim();
     const detected = providerForKey(key);
     if (detected && detected !== state.settings.provider) {
@@ -2019,32 +2045,73 @@ function bindSettings() {
       void switchProvider(detected, key).then(() => toast(`That's a ${label} key, so I switched to ${label}.`));
     }
   });
-  $('model').addEventListener('change', () => saveSettings({ [modelField(state.settings)]: $('model').value.trim() || PROVIDERS[state.settings.provider].defaultModel }));
+  $('other-base-url').addEventListener('input', () => { state.keyStatusOverride = false; });
+  $('other-base-url').addEventListener('change', () => saveSettings({ otherBaseUrl: $('other-base-url').value.trim() }));
+  $('model').addEventListener('change', () => {
+    state.keyStatusOverride = false;
+    saveSettings({ [modelField(state.settings)]: $('model').value.trim() || PROVIDERS[state.settings.provider].defaultModel });
+  });
   $('show-key-btn').addEventListener('click', () => {
     const show = $('api-key').type === 'password';
     $('api-key').type = show ? 'text' : 'password';
     $('show-key-btn').textContent = show ? 'Hide' : 'Show';
   });
   $('test-key-btn').addEventListener('click', () => {
+    state.keyStatusOverride = true;
     const apiKey = $('api-key').value.trim();
     if (!apiKey) { setStatus('key-status', 'bad', 'Paste your API key first.'); return; }
-    const provider = providerForKey(apiKey) || state.settings.provider;
+    const provider = state.settings.provider === 'other'
+      ? 'other'
+      : providerForKey(apiKey) || state.settings.provider;
+    const model = $('model').value.trim() || PROVIDERS[provider].defaultModel;
+    if (provider === 'other' && !model) {
+      setStatus('key-status', 'bad', 'Enter the model name for this provider.');
+      return;
+    }
+    let origins;
+    try {
+      origins = provider === 'other'
+        ? [otherProviderOrigin($('other-base-url').value.trim())]
+        : [PROVIDERS[provider].origin];
+    } catch (error) {
+      setStatus('key-status', 'bad', error.message);
+      return;
+    }
     // Ask for access to the provider's API host only now, when the user opts in (least privilege).
     // Must be called inside the click; the requests also work without it (the APIs allow CORS), so don't block on it.
-    chrome.permissions.request({ origins: [PROVIDERS[provider].origin] }).catch(() => false);
+    const permissionRequest = chrome.permissions.request({ origins }).catch(() => false);
+    $('test-key-btn').disabled = true;
+    setStatus('key-status', 'wait', 'Requesting API host access…');
     void (async () => {
-      if (provider !== state.settings.provider) await switchProvider(provider, apiKey);
-      const model = $('model').value.trim() || PROVIDERS[provider].defaultModel;
-      await saveSettings({ [`${provider}Key`]: apiKey, [`${provider}Model`]: model });
-      setStatus('key-status', 'wait', 'Testing…');
-      $('test-key-btn').disabled = true;
-      const res = await send({ type: 'TEST_KEY', provider, apiKey, model });
-      $('test-key-btn').disabled = false;
-      const check = { ok: Boolean(res.ok), detail: res.detail || res.error || '', at: Date.now() };
-      await saveSettings({ keyChecks: { ...(state.settings.keyChecks || {}), [provider]: check } });
-      if (check.ok) {
-        await clearErrorJobs();
-        maybeBuildDigest();
+      try {
+        if (provider === 'other' && !(await permissionRequest)) {
+          throw new Error('Permission to contact this API host was not granted.');
+        }
+        if (provider !== state.settings.provider) await switchProvider(provider, apiKey);
+        const baseUrl = $('other-base-url').value.trim();
+        await saveSettings({
+          [`${provider}Key`]: apiKey,
+          [`${provider}Model`]: model,
+          ...(provider === 'other' ? { otherBaseUrl: baseUrl } : {}),
+        });
+        setStatus('key-status', 'wait', 'Testing…');
+        const res = await send({
+          type: 'TEST_KEY', provider, apiKey, model,
+          ...(provider === 'other' ? { baseUrl } : {}),
+        });
+        const check = { ok: Boolean(res.ok), detail: res.detail || res.error || '', at: Date.now() };
+        await saveSettings({ keyChecks: { ...(state.settings.keyChecks || {}), [provider]: check } });
+        state.settings = await getSettings();
+        state.keyStatusOverride = false;
+        renderKeyStatus();
+        if (check.ok) {
+          await clearErrorJobs();
+          maybeBuildDigest();
+        }
+      } catch (error) {
+        setStatus('key-status', 'bad', error?.message || String(error));
+      } finally {
+        $('test-key-btn').disabled = false;
       }
     })();
   });

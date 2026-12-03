@@ -1,41 +1,110 @@
 # Conectere
 
-Conectere is an independent career-search extension. It supports reviewed form assistance on HTTPS websites,
-LinkedIn profile outreach, source-linked job discovery, and application tracking. Discovery, local profile matching,
-application tracking, and reviewable email templates work **with no key at all**. AI-written outreach is optional and
-uses a user's own Claude, OpenAI, or Gemini API key. AI requests go directly to the provider the user selects.
+[![CI](https://github.com/muditagrawal-alt/Conectere/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/muditagrawal-alt/Conectere/actions/workflows/test.yml)
 
+## About
+
+Conectere is an open-source, local-first career workflow extension for Chromium browsers. It brings together
+source-linked job discovery, locally scored opportunities, a lightweight application tracker, LinkedIn outreach
+drafts, and user-reviewed form assistance. Core discovery, matching, tracking, and templates work without an AI key.
+AI writing is optional and uses a provider key configured by the user; requests go directly from the browser to the
+selected provider, not through a Conectere server.
+
+Conectere is designed to assist—not act on—a user's behalf: it does not submit job applications or send LinkedIn
+messages. Users review and complete those actions themselves. The project is MIT-licensed; see [LICENSE](LICENSE).
+
+## Repository layout
+
+```text
+extension/    Installable Manifest V3 browser extension
+dev/          Development tooling, fixtures, and automated tests (not shipped)
+.github/      Continuous integration and tagged-release workflows
 ```
-extension/    Load this folder as an unpacked extension in Chrome, Edge, or Brave
-dev/          Development tooling and end-to-end tests (not shipped)
-```
 
-## Try it
+## Quick start from source
 
-1. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and pick the `extension/` folder.
-2. Click the toolbar icon (or press **Alt+Shift+O**). The side panel opens next to the page.
-3. It works straight away in **Free mode** (templates, no key). For AI-written messages, open **Settings → Your API key**
-   and paste a Claude, OpenAI or Gemini key (a free Google AI Studio key works). The provider is detected from the key.
-4. On LinkedIn, open a profile to write outreach or scan a people list. On any HTTPS website with a form, choose
-   **Forms → Scan this page**, grant access to that site's origin, review matched fields, then fill the selected fields.
-   Conectere never submits the form.
+For local development or a source checkout:
+
+1. Open `chrome://extensions` and enable **Developer mode**.
+2. Select **Load unpacked** and choose the repository's `extension/` directory.
+3. Open a LinkedIn profile or an HTTPS page with a form, then open Conectere from the toolbar (or press **Alt+Shift+O**).
+4. Start in **Free mode**. To enable AI-written outreach, open **Settings → Your API key** and configure Claude,
+   OpenAI, Gemini, or **Other** (an OpenAI-compatible endpoint, model, and key).
+5. To scan or fill a form, choose **Forms → Scan this page**, grant access to that site's origin, review the mapped
+   fields, then explicitly fill the selected fields. Conectere does not submit the form.
 
 > **Keys.** API keys are stored only in `chrome.storage.local` and sent directly from the browser to the provider the user
 > selected. Gemini's free tier may use submitted content to improve Google's products; avoid sending sensitive data
 > through that tier.
 
-## What's new
+## Install a GitHub release
 
-**0. Free mode that's worth using.** No key needed. It writes from the person's profile: something specific first
+Download the latest ZIP from [GitHub Releases](https://github.com/muditagrawal-alt/Conectere/releases/latest) and
+extract it. In `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the extracted
+directory that contains `manifest.json` (the release archive has the extension files at its root).
+
+GitHub-only distribution is free, but it is a manual install: enable Developer mode, and install updates by
+downloading and loading the new release yourself. Chrome does not install or auto-update extensions directly from
+GitHub Releases for regular users. Browser or organization policies may also block unpacked extensions. Releases are
+created automatically when a `vX.Y.Z` tag matches the version in `extension/manifest.json`; each release runs the
+test suites and attaches a ZIP with `manifest.json` at its root and a SHA-256 checksum. Until a release is published,
+use the source-install instructions above.
+
+See the [privacy notice](PRIVACY.md) for what stays local and what is sent to selected providers.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  User[User action] --> Panel[Side panel UI]
+  Panel --> Worker[MV3 service worker]
+  Worker --> Local[(chrome.storage.local<br/>settings, tracker, jobs)]
+  Worker --> Session[(chrome.storage.session<br/>active job state)]
+  Panel --> Content[Permissioned content scripts]
+  Content --> LinkedIn[LinkedIn pages]
+  Content --> Forms[User-approved HTTPS forms]
+  Worker --> Providers[Selected AI provider<br/>optional, direct from browser]
+  Panel --> Search[External job/search sites<br/>opened by the user]
+```
+
+The side panel owns presentation and user interaction. The service worker coordinates background jobs, provider
+requests, persistence, and toolbar reminders. Content scripts read supported LinkedIn page content and perform
+user-triggered insertion or form operations. Job listings and profile matching are evaluated locally; provider calls
+are optional and are made directly from the browser. There is no Conectere backend, account system, telemetry, or
+analytics service.
+
+| Component | Responsibility |
+| --- | --- |
+| `extension/sidepanel.html`, `sidepanel.css`, `sidepanel.js` | Side-panel interface, settings, job and contact workflows |
+| `extension/background.js` | Service-worker message router, background jobs, migrations, and toolbar badge |
+| `extension/content_script.js` | LinkedIn profile/list reading and user-triggered message insertion |
+| `extension/opportunity_assist.js` | User-triggered structured job-listing reader on a permissioned HTTPS page |
+| `extension/lib/shared.js` | Settings, local storage helpers, matching, and contact tracking |
+| `extension/lib/opportunities.js` | Job search URLs, structured listing extraction, local fit evidence, and job storage |
+| `extension/lib/engine.js` and `extension/lib/{anthropic,openai,gemini,other,template}.js` | Provider adapters and no-key template engine |
+| `extension/lib/pdflinks.js` | Local extraction of links embedded in a resume PDF |
+
+### Technology stack
+
+- Chrome/Chromium Manifest V3 with a module-based JavaScript service worker and side panel
+- Vanilla JavaScript ES modules, HTML, and CSS; no application framework or extension build step
+- Browser extension storage and opt-in site permissions; no project-owned backend
+- Direct `fetch` integrations for OpenAI, Gemini, and OpenAI-compatible APIs; vendored Anthropic SDK
+- Node.js development scripts, Playwright, and Chromium for automated browser testing
+- esbuild only for regenerating the pinned, vendored Anthropic SDK bundle
+
+## Product workflows
+
+**1. Free mode that's worth using.** No key needed. It writes from the person's profile: something specific first
 (a school you share, a recent post, their role), one line about you from your pitch, and an ask that fits them (a direct
 ask when they hire for what you want, a pointer request when they don't). Seniority-based greeting, your links and the
 note limit apply as in AI mode. Add a key for AI-written messages and web research.
 
-**1. Side panel instead of popup.** The panel stays open beside LinkedIn and follows you as you browse
+**2. Side panel instead of popup.** The panel stays open beside LinkedIn and follows you as you browse
 profiles. Every job runs in the background service worker and its state lives in `chrome.storage.session`.
 Close the panel mid-research, reopen it, and the result is waiting.
 
-**2. Messages that fit LinkedIn.**
+**3. Messages that fit LinkedIn.**
 - **Send as: Connection note / Message.** Notes have a live character counter and meter against LinkedIn's limit
   (300 Premium, 200 free), with a clear warning when over.
 - **Insert into LinkedIn.** Fills the open *Add a note* box or messaging composer in one click (also copies, as a
@@ -48,10 +117,10 @@ Close the panel mid-research, reopen it, and the result is waiting.
 - **Your ask** field (e.g. "Referral for JR-2291"). The single biggest driver of a good message. Kept per person.
 - New message types: **Coffee chat** and **Follow-up**, each with its own writing guidance.
 
-**3. Research you can steer.** "Research them first" is a single toggle (was: a mode switch plus two buttons). It shows
+**4. Research you can steer.** "Research them first" is a single toggle (was: a mode switch plus two buttons). It shows
 the hooks it found **with sources**, and you tick which ones the message should use.
 
-**4. Tracker (replaces "Recent", which kept 5 entries).** Up to 200 people, with status *Drafted → Sent → Replied*,
+**5. Tracker (replaces "Recent", which kept 5 entries).** Up to 200 people, with status *Drafted → Sent → Replied*,
 reply rate, **follow-up reminders** (badge on the toolbar icon after N days), one-click *Write follow-up* that
 includes the earlier message, and CSV export. Clicking a drafted person (or *Open draft*) opens their profile with the
 draft waiting in Compose, ready to insert, even after the browser restarts. Existing "Recent" contacts are migrated on update. The Compose screen
@@ -64,7 +133,7 @@ when their LinkedIn profile URL or email matches; a matching name and company is
   Compose and as *Sent it? Mark sent* in the Tracker) until you confirm. Before, switching to the Gmail tab and back
   lost the prompt, so emailed people stayed *Drafted*.
 
-**5. Writes like a student who knows who they're talking to.**
+**6. Writes like a student who knows who they're talking to.**
 - **Peer or senior, decided quietly.** From their title and years of experience (and your stage: student, early
   career, experienced), peers get "Hi Priya," and seniors get "Hello Ma'am," or "Hello Sir,". Their first name is never
   used for seniors. Sir or Ma'am comes from the pronouns on the profile, else from how recommendations refer to them
@@ -85,7 +154,7 @@ when their LinkedIn profile URL or email matches; a matching name and company is
   listed, and **Open in Gmail** opens a filled-in draft. Browsers don't let extensions attach files to Gmail, so
   **Download resume PDF** is one click away for dragging in (or add a resume link in Settings).
 
-**6. Who to reach out to.** The **People** tab finds people who hire, then drafts for them.
+**7. Who to reach out to.** The **People** tab finds people who hire, then drafts for them.
 - **Find people who hire:** one click opens a LinkedIn people search built from your Settings, e.g.
   `(recruiter OR "talent acquisition" OR HR) AND (AI OR fintech)`, and scans it when it loads. **Search in** picks who:
   **My connections** (1st degree: message them free, no invite or Premium; every recruiter or manager you know, whatever
@@ -113,27 +182,34 @@ when their LinkedIn profile URL or email matches; a matching name and company is
   on LinkedIn; every page load is your click). Open a person to review it, rewrite it from their full profile if you
   like, and send it yourself.
 
-**7. "What I read from this profile", and drafts that stick.** Everything typed in Compose is kept per person,
+**8. "What I read from this profile", and drafts that stick.** Everything typed in Compose is kept per person,
 so it survives re-renders, closing the panel, and LinkedIn swapping a member-ID link (/in/ACoAA…) for the vanity address.
  "What I read" is a collapsible list of every field the reader extracted (roles, education,
 skills…), so a wrong parse is visible before the message goes out.
 
-**8. Polish.** Light/dark theme, keyboard support (⌘/Ctrl+Enter to write, arrow keys in tabs and toggles,
+**9. Polish.** Light/dark theme, keyboard support (⌘/Ctrl+Enter to write, arrow keys in tabs and toggles,
 visible focus rings), `aria-live` progress, readable errors with a direct link to Settings, a crisp icon set made
 from Conectere's botanical mark.
 
-**9. Cross-site form assistance.** The **Forms** tab works on any HTTPS website after you grant access for that site's
+**10. Cross-site form assistance.** The **Forms** tab works on any HTTPS website after you grant access for that site's
 origin. It scans standard HTML controls, semantic forms, supported open shadow roots, and contenteditable text fields,
 then maps clearly labelled fields to details in **Settings → About you → Application profile** (name, email, phone,
 location, education, employer, title, skills, experience, and links). Existing values are not selected for overwrite
 by default. Custom questions, sensitive fields, and unknown fields stay untouched. It does not use AI for form answers
 and never submits applications. Closed-shadow widgets and forms inside frames may not be detected.
 
-**10. Resume profile extraction.** In Settings, upload a PDF and choose **Extract profile** to ask your configured AI
+**11. Resume profile extraction.** In Settings, upload a PDF and choose **Extract profile** to ask your configured AI
 provider for explicit profile facts. The PDF is sent only after that action; review the extracted values and select
 what to save. This requires your own configured provider key. PDF links are still detected locally.
 
-**11. Job and company discovery.** The **Jobs** tab opens a broad Google search, Google queries targeted at company
+**Other LLM providers.** Choose **Other** in Settings and enter an OpenAI-compatible base URL (for example,
+`https://api.example.com/v1`), model name, and API key. The endpoint must support `POST /chat/completions` and
+Bearer-token authentication. Conectere asks for permission to contact only that endpoint's origin when you test the
+key. HTTPS is required, except for `localhost` and `127.0.0.1` local servers. This adapter sends text only; provider
+specific web search and PDF upload are not supported. Treat the endpoint as trusted: prompts and profile text are
+sent to it, and the provider controls retention and billing.
+
+**12. Job and company discovery.** The **Jobs** tab opens a broad Google search, Google queries targeted at company
 career/ATS pages and startup/India job-board domains, and LinkedIn Jobs. Search results stay at their sources; page
 through them there and save a listing by reading its public `JobPosting` data (after granting that site's origin access)
 or entering details yourself. A simple, evidence-backed fit score is computed locally against saved skills, experience,
@@ -143,7 +219,7 @@ in effect. Editable cold-email drafts use only the selected listing and your app
 locally and copied for you to review and send. No private email addresses are guessed, and there is no background
 scraping or automatic alert service.
 
-## How it's built
+## Implementation details
 
 No framework and no build step for the extension itself: MV3, ES modules.
 
@@ -160,6 +236,7 @@ extension/
   lib/anthropic.js     Claude via the official SDK (vendored)
   lib/openai.js        OpenAI Responses API via fetch
   lib/gemini.js        Gemini API via fetch (Google Search grounding; falls back to another Flash model when one is overloaded)
+  lib/other.js         OpenAI-compatible chat completions adapter for custom or local providers
   lib/template.js      Free mode: template writer, no AI and no key
   lib/pdflinks.js      reads links out of a resume PDF locally (inflates FlateDecode streams with DecompressionStream)
   (content_script.js also scans list pages for people; lib/shared.js scores them against your targets)
@@ -178,8 +255,13 @@ Decisions worth calling out:
   returned 327 characters for a 300 limit), so an over-limit note gets one automatic shortening pass.
 ## Tests
 
+The automated browser suite uses local LinkedIn-shaped pages, synthetic resume data, and mocked provider/search
+endpoints. It does **not** log into LinkedIn, use a personal resume, contact employers, send messages, or submit forms
+or job applications. It validates expected interactions without making external account changes; it is not a substitute
+for a live compatibility check.
+
 `dev/test/e2e.mjs` loads the real extension in Chromium. It serves LinkedIn-shaped fixture pages and mocks
-Anthropic, OpenAI, and Gemini, then drives the side panel through setup, quick and research messages, insert,
+Anthropic, OpenAI, Gemini, and an OpenAI-compatible custom endpoint, then drives the side panel through setup, quick and research messages, insert,
 limit detection, closing the panel mid-job, hook steering, tracker and follow-ups, errors, OpenAI, and the
 upgrade migration, Gemini's overload fallback, key auto-detection, peer/senior greetings, links, cold email,
 and Insert into an iframe modal and a shadow-root rich editor on a Trusted Types page, plus recovery after an

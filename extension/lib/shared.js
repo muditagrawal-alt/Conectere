@@ -35,6 +35,7 @@ export const PROVIDERS = {
   anthropic: { label: 'Claude', name: 'Claude (Anthropic)', defaultModel: 'claude-opus-5-5', keyHint: 'sk-ant-…', origin: 'https://api.anthropic.com/*' },
   openai:    { label: 'OpenAI', name: 'OpenAI',             defaultModel: 'gpt-5-mini',      keyHint: 'sk-…',     origin: 'https://api.openai.com/*' },
   gemini:    { label: 'Gemini', name: 'Gemini (Google)',    defaultModel: 'gemini-flash-latest', keyHint: 'AIza…', origin: 'https://generativelanguage.googleapis.com/*' },
+  other:     { label: 'Other', name: 'Other (OpenAI-compatible)', defaultModel: '', keyHint: 'Provider API key', origin: '' },
 };
 
 export const DEFAULT_SETTINGS = {
@@ -43,6 +44,9 @@ export const DEFAULT_SETTINGS = {
   anthropicKey: '',
   openaiKey: '',
   geminiKey: '',
+  otherKey: '',
+  otherBaseUrl: '',
+  otherModel: '',
   keyChecks: {},              // last "Save and test key" result per provider
   anthropicModel: PROVIDERS.anthropic.defaultModel,
   openaiModel: PROVIDERS.openai.defaultModel,
@@ -338,6 +342,7 @@ export async function repairMisfiledKeys() {
   const s = await getSettings();
   const patch = {};
   for (const p of Object.keys(PROVIDERS)) {
+    if (p === 'other') continue;
     const key = s[`${p}Key`];
     const actual = providerForKey(key);
     if (!actual || actual === p) continue;
@@ -351,7 +356,8 @@ export async function repairMisfiledKeys() {
 
 export function isConfigured(s) {
   if (s.engine === 'free') return true;
-  return s.engine === 'own' && Boolean(activeApiKey(s));
+  if (s.engine !== 'own' || !activeApiKey(s)) return false;
+  return s.provider !== 'other' || Boolean(String(s.otherBaseUrl || '').trim() && String(s.otherModel || '').trim());
 }
 
 export function resumeFingerprint(s) {

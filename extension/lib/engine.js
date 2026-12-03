@@ -2,6 +2,7 @@
 import * as claude from './anthropic.js';
 import * as openai from './openai.js';
 import * as gemini from './gemini.js';
+import * as other from './other.js';
 import { templateEngine } from './template.js';
 import { activeApiKey, activeModel, resumeFingerprint, saveSettings, daysAgo, targetsText } from './shared.js';
 import { writePrompt, refinePrompt, researchPrompt, resumeDigestPrompt, resumeProfilePrompt, extractJson, cleanMessage, REFINE_INSTRUCTIONS, genderPrompt, draftProblems } from './prompts.js';
@@ -13,9 +14,10 @@ function followUpGoal(prefs, previous) {
 
 // ─── Own API key ──────────────────────────────────────────────────────────────
 function ownEngine(s) {
-  const provider = { anthropic: claude, openai, gemini }[s.provider] || claude;
+  const provider = { anthropic: claude, openai, gemini, other }[s.provider] || claude;
   const apiKey = activeApiKey(s);
   const model = activeModel(s);
+  const providerOptions = s.provider === 'other' ? { baseUrl: s.otherBaseUrl } : {};
   const sender = () => ({
     name: s.userName, bio: s.userBio, resumeDigest: s.resumeDigest, stage: s.myStage,
     hasResume: Boolean(s.resumeBase64 || s.links?.resume),
@@ -25,7 +27,7 @@ function ownEngine(s) {
   const limitFor = prefs => s.noteLimit - (prefs.reserve || 0);
 
   const ask = (prompt, opts = {}) => provider.complete({
-    apiKey, model, system: prompt.system, parts: [...(opts.pdf ? [{ type: 'pdf', data: opts.pdf, name: s.resumeFileName }] : []), { type: 'text', text: prompt.text }],
+    ...providerOptions, apiKey, model, system: prompt.system, parts: [...(opts.pdf ? [{ type: 'pdf', data: opts.pdf, name: s.resumeFileName }] : []), { type: 'text', text: prompt.text }],
     effort: opts.effort, webSearch: opts.webSearch, timeout: opts.timeout,
   });
 
@@ -62,7 +64,7 @@ function ownEngine(s) {
     kind: 'own',
     canRefine: true,
     // The resume PDF is summarised once and the short summary is reused instead of re-uploading it with every message.
-    needsResumeDigest: () => Boolean(s.resumeBase64) && s.resumeDigestFor !== resumeFingerprint(s),
+    needsResumeDigest: () => s.provider !== 'other' && Boolean(s.resumeBase64) && s.resumeDigestFor !== resumeFingerprint(s),
     async buildResumeDigest() {
       const { text } = await ask(resumeDigestPrompt(), { pdf: s.resumeBase64, effort: 'low', timeout: 120_000 });
       const digest = text.trim();

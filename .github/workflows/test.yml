@@ -1,0 +1,42 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dev/package-lock.json
+      - name: Install development dependencies
+        working-directory: dev
+        run: npm ci
+      - name: Install Chromium for Playwright
+        working-directory: dev
+        run: npx playwright install --with-deps chromium
+      - name: Check JavaScript syntax and manifest
+        run: |
+          for file in extension/*.js extension/lib/*.js; do node --check "$file"; done
+          python3 -m json.tool extension/manifest.json >/dev/null
+      - name: Run focused tests
+        working-directory: dev
+        run: |
+          npm run test:resume
+          npm run test:opportunities
+      - name: Run Chromium end-to-end tests
+        working-directory: dev
+        run: npm test

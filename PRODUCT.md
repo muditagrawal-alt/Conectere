@@ -25,6 +25,7 @@ Users browse professional networks, job boards, and company career pages; provid
 ## Capabilities and Constraints
 
 - The shipped extension combines LinkedIn-specific profile/people workflows, source-linked opportunity search, local application tracking, and generic, user-triggered form assistance on HTTPS websites.
+- AI writing can use the built-in Claude, OpenAI, and Gemini integrations or a user-configured OpenAI-compatible endpoint. The custom adapter is text-only; it does not provide web search or PDF uploads.
 - The form assistant runs on HTTPS websites with per-origin permission, matching labelled standard controls and supported open-shadow/contenteditable fields against user-entered profile details; users review proposed values, unknown fields stay blank, and forms are never submitted. Cross-origin frames and some custom widgets remain unsupported.
 - The Jobs panel opens source-linked public searches at Google and LinkedIn, with Google queries targeting ATS, company career pages, startup, and India-focused job-board results. Results remain at their sources; source pagination and indexing are not controlled by Conectere and coverage is not exhaustive.
 - Users can save jobs from public `JobPosting` structured data after granting that HTTPS origin access, or enter listing details manually. Saved roles receive a local fit score with visible role, skill, experience, and location evidence, can be tracked through application stages, and can be exported.

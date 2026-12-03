@@ -11,6 +11,7 @@ import { makeEngine, previousFromContact } from './lib/engine.js';
 import * as claude from './lib/anthropic.js';
 import * as openai from './lib/openai.js';
 import * as gemini from './lib/gemini.js';
+import * as other from './lib/other.js';
 
 // ─── Setup ────────────────────────────────────────────────────────────────────
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
@@ -451,9 +452,9 @@ async function runBatch(list, s) {
 }
 
 // ─── Settings helpers ─────────────────────────────────────────────────────────
-async function testApiKey({ provider, apiKey, model }) {
-  const impl = { anthropic: claude, openai, gemini }[provider] || claude;
-  return impl.testKey({ apiKey, model });
+async function testApiKey({ provider, apiKey, model, baseUrl }) {
+  const impl = { anthropic: claude, openai, gemini, other }[provider] || claude;
+  return impl.testKey({ apiKey, model, baseUrl });
 }
 
 async function buildDigest() {
