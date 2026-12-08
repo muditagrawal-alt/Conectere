@@ -38,6 +38,13 @@
         <span id="setup-text">Choose how messages are written before you start.</span>
         <button type="button" class="link" data-goto="settings">Open settings</button>
       </div>
+      <div class="profile-onboarding" id="profile-onboarding" hidden>
+        <div>
+          <strong>Set up your profile from your resume</strong>
+          <span>Your PDF is read in this browser. Review the suggested details before using them.</span>
+        </div>
+        <button type="button" class="btn small primary" id="profile-import-btn">Import resume</button>
+      </div>
 
       <div class="empty" id="no-profile">
         <div class="empty-mark" aria-hidden="true"></div>
@@ -391,10 +398,10 @@
         </div>
         <div class="resume-row" id="resume-row" hidden>
           <span class="resume-name" id="resume-name"></span>
-          <button type="button" class="btn small" id="extract-resume-btn">Extract profile</button>
+          <button type="button" class="btn small" id="extract-resume-btn">Refine with AI</button>
           <button type="button" class="link danger" id="resume-remove">Remove</button>
         </div>
-        <p class="hint" id="resume-extract-hint">Extract profile sends the PDF to your selected AI provider when you click it. Review extracted values and choose what to save.</p>
+        <p class="hint" id="resume-extract-hint">The PDF is read locally when you upload it. Optional AI extraction sends it to your selected provider only after you click.</p>
         <div class="field-status" id="resume-extract-status" role="status" aria-live="polite"></div>
         <div id="resume-extract-review" hidden>
           <div class="form-field-list" id="resume-extract-fields"></div>
@@ -410,6 +417,8 @@
         </div>
         <div id="digest-wrap" hidden>
           <label class="label" for="digest">What the AI knows from your resume <span class="optional">you can edit this</span></label>
+          <button type="button" class="btn small" id="summarize-resume-btn">Summarize with AI</button>
+          <div class="field-status" id="digest-status" role="status" aria-live="polite"></div>
           <textarea id="digest" class="input" rows="5"></textarea>
         </div>
       </div>

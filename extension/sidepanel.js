@@ -10,11 +10,14 @@ import {
 } from './lib/shared.js';
 import { otherProviderOrigin } from './lib/other.js';
 import { extractPdfLinks, classifyLinks } from './lib/pdflinks.js';
+import { extractResumeProfileLocally } from './lib/resume-import.js';
+import { resolveCurrentTabUrl } from './lib/current-tab.js';
 import {
   OPPORTUNITY_STATUSES, buildOpportunitySearches, createColdEmailDraft, extractOpportunity,
   getOpportunities, saveOpportunity, updateOpportunity, deleteOpportunity,
   getOpportunitySearches, saveOpportunitySearch, deleteOpportunitySearch, scoreOpportunity, opportunitiesToCsv,
 } from './lib/opportunities.js';
+import { findListDraftHit, shouldCarryMemberIdState } from './lib/draft-matching.js';
 
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -166,6 +169,9 @@ function renderHeader() {
   chip.title = 'Change how messages are written';
   $('setup-banner').hidden = isConfigured(s);
   $('setup-text').textContent = 'Add your API key in Settings to start writing.';
+  const hasProfile = Boolean(s.userName || s.userBio
+    || Object.values(s.applicationProfile || {}).some(value => String(value || '').trim()));
+  $('profile-onboarding').hidden = hasProfile;
 }
 
 // ─── Active tab tracking ──────────────────────────────────────────────────────
@@ -174,6 +180,7 @@ async function refreshActiveTab() {
   const seq = ++refreshSeq;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (seq !== refreshSeq) return;
+  const previousTabId = state.tabId;
   const tabId = tab?.id ?? null;
   const tabUrl = tab?.url || '';
   if (state.formScan && (state.formScan.tabId !== tabId || state.formScan.url !== tabUrl)) {
@@ -191,7 +198,9 @@ async function refreshActiveTab() {
   const prevName = state.preview?.name || state.job?.profile?.name;
   // Possibly LinkedIn swapping a member-ID address for the vanity one. Only carried over once the new page is
   // confirmed to be the same person (same name), never when you've moved to someone else.
-  state.swapFrom = isMemberIdKey(state.key) && key && !isMemberIdKey(key) && tab?.id === state.tabId
+  state.swapFrom = shouldCarryMemberIdState({
+    previousTabId, currentTabId: tabId, previousKey: state.key, currentKey: key,
+  })
     ? { key: state.key, name: prevName || null }
     : null;
   Object.assign(state, { key, preview: null, job: null, contact: null, lastMessage: null, hookSelection: null, insertedFor: null });
@@ -233,7 +242,6 @@ async function restoreForm(key) {
 
 // Links from the followers/search pages use a member-ID address (/in/ACoAA…) that LinkedIn then swaps for the
 // person's own address. Treat that swap as the same person and carry their state over.
-const isMemberIdKey = key => /\/in\/acoa/i.test(key || '');
 const sameName = (a, b) => Boolean(a && b) && a.trim().toLowerCase() === b.trim().toLowerCase();
 async function carryOver(fromKey, toKey) {
   const keys = [`job:${fromKey}`, formKey(fromKey)];
@@ -246,13 +254,11 @@ async function carryOver(fromKey, toKey) {
 }
 
 // A draft made from the People list is stored under the address the list linked to. If the person is opened some
-// other way (search, a different link), match the draft by name and move it here.
-async function adoptListDraft(key, name) {
-  if (!name) return null;
+// other way, adopt it only when URL, headline, or role and company corroborate the identity.
+async function adoptListDraft(key, profile) {
+  if (!profile?.name) return null;
   const all = await chrome.storage.session.get(null);
-  const want = name.trim().toLowerCase();
-  const hit = Object.entries(all).find(([k, j]) => k.startsWith('job:') && k !== `job:${key}` && j?.source === 'list'
-    && (j.profile?.name || '').trim().toLowerCase() === want);
+  const hit = findListDraftHit(Object.entries(all), key, profile);
   if (!hit) return null;
   const fromKey = hit[0].slice(4);
   await carryOver(fromKey, key);
@@ -300,7 +306,7 @@ async function loadPreview(key, prevName) {
         renderReadCheck();
       }
       if (!state.job) {
-        const adopted = await adoptListDraft(key, data.name);
+        const adopted = await adoptListDraft(key, data);
         if (adopted && key === state.key) { state.job = adopted; renderJob(); renderReadCheck(); }
       }
       renderPerson();
@@ -1575,10 +1581,19 @@ async function renderOpportunities() {
 async function readJobPostingFromPage() {
   const button = $('read-job-posting');
   const tabId = state.tabId;
-  const pageUrl = state.tabUrl;
-  if (!tabId || !pageUrl) {
+  let pageUrl = state.tabUrl;
+  if (!tabId) {
     setStatus('job-read-status', 'bad', 'Open a job listing in the current tab first.');
     return;
+  }
+  if (!pageUrl) {
+    // Chrome may hide the URL until the user invokes Conectere on the active tab.
+    // The activeTab grant lets this user-triggered read recover it without `tabs` permission.
+    pageUrl = await resolveCurrentTabUrl(tabId, pageUrl, chrome.scripting);
+    if (!pageUrl) {
+      setStatus('job-read-status', 'bad', 'Open Conectere from the job page to allow temporary access to this tab, then try again.');
+      return;
+    }
   }
   let origin;
   try { origin = new URL(pageUrl).origin; }
@@ -1785,13 +1800,14 @@ function renderResume() {
   $('resume-name').textContent = s.resumeFileName ? `✓ ${s.resumeFileName}` : '';
   $('extract-resume-btn').disabled = !s.resumeBase64 || s.engine !== 'own' || !activeApiKey(s) || s.provider === 'other';
   $('resume-extract-hint').textContent = s.provider === 'other'
-    ? 'Other providers use a text-only API; enter profile details manually or choose a provider that supports PDF input.'
-    : 'Extract profile sends the PDF to your selected AI provider when you click it. Review extracted values and choose what to save.';
+    ? 'Local extraction works without a key. This optional AI step needs a PDF-capable provider and sends the PDF only after you click it.'
+    : 'The PDF is read locally when you upload it. Optional AI extraction sends it to your selected provider only after you click “Refine with AI”.';
+  $('summarize-resume-btn').disabled = !s.resumeBase64 || s.engine !== 'own' || !activeApiKey(s) || s.provider === 'other';
   const showDigest = s.engine === 'own' && Boolean(s.resumeBase64);
   $('digest-wrap').hidden = !showDigest;
   if (showDigest && document.activeElement !== $('digest')) {
     $('digest').value = s.resumeDigest || '';
-    $('digest').placeholder = activeApiKey(s) ? 'Summarising your resume…' : 'Add your API key above and this fills in automatically.';
+    $('digest').placeholder = activeApiKey(s) ? 'Click “Summarize with AI” to create an optional provider summary.' : 'Add and test your API key to use provider summaries.';
   }
 }
 
@@ -1813,6 +1829,12 @@ const RESUME_PROFILE_FIELDS = [
   { key: 'other', label: 'Other link', target: 'links.other' },
 ];
 
+function resumeExtractValue(profile, key) {
+  return ['github', 'portfolio', 'linkedin', 'other'].includes(key)
+    ? profile?.links?.[key] || ''
+    : profile?.[key] || '';
+}
+
 function settingValue(path) {
   return path.split('.').reduce((value, part) => value?.[part], state.settings) || '';
 }
@@ -1823,19 +1845,20 @@ function renderResumeExtractReview() {
   $('resume-extract-review').hidden = !extracted;
   root.replaceChildren();
   if (!extracted) return;
-  const rows = RESUME_PROFILE_FIELDS.filter(field => extracted[field.key]);
+  const rows = RESUME_PROFILE_FIELDS.filter(field => resumeExtractValue(extracted, field.key));
   root.replaceChildren(...rows.map(field => {
     const current = settingValue(field.target);
+    const proposed = resumeExtractValue(extracted, field.key);
     return h('label', { class: 'form-field-row' },
       h('input', {
-        type: 'checkbox', checked: !current || current === extracted[field.key],
+        type: 'checkbox', checked: !current || current === proposed,
         dataset: { profileKey: field.key },
         'aria-label': `Use extracted ${field.label}`,
       }),
       h('span', { class: 'form-field-copy' },
         h('strong', {}, field.label),
-        h('span', {}, extracted[field.key]),
-        current && current !== extracted[field.key]
+        h('span', {}, proposed),
+        current && current !== proposed
           ? h('span', {}, `Currently saved: ${current} · leave unchecked to keep it`) : null));
   }));
   $('apply-resume-extract-btn').disabled = rows.length === 0;
@@ -1867,7 +1890,7 @@ async function extractResumeProfile() {
     }
     state.resumeExtracted = result.profile;
     renderResumeExtractReview();
-    const count = RESUME_PROFILE_FIELDS.filter(field => state.resumeExtracted[field.key]).length;
+    const count = RESUME_PROFILE_FIELDS.filter(field => resumeExtractValue(state.resumeExtracted, field.key)).length;
     setStatus('resume-extract-status', count ? 'ok' : '', count
       ? `${count} details found. Review them and choose what to save.`
       : 'No profile details were found. Check that the PDF is legible and try again.');
@@ -1889,7 +1912,7 @@ async function applyResumeExtract() {
   const links = { ...state.settings.links };
   for (const field of RESUME_PROFILE_FIELDS) {
     if (!selected.has(field.key)) continue;
-    const value = state.resumeExtracted[field.key];
+    const value = resumeExtractValue(state.resumeExtracted, field.key);
     if (field.target === 'userName') patch.userName = value;
     else if (field.target === 'userBio') patch.userBio = value;
     else if (field.target.startsWith('applicationProfile.')) applicationProfile[field.target.split('.')[1]] = value;
@@ -1908,8 +1931,9 @@ async function applyResumeExtract() {
   await saveSettings(patch);
   state.settings = await getSettings();
   renderSettings();
+  renderHeader();
   renderResumeExtractReview();
-  setStatus('resume-extract-status', 'ok', 'Selected profile details saved.');
+  setStatus('resume-extract-status', 'ok', 'Selected profile details saved. You can review or edit them above.');
 }
 
 // Clears errors left on Compose by an earlier setup (e.g. a key that was sent to the wrong provider).
@@ -1947,7 +1971,6 @@ function renderSettings() {
     renderSettings();
     renderCompose();
     await clearErrorJobs();
-    if (v === 'own') maybeBuildDigest();
   });
   $('free-settings').hidden = s.engine !== 'free';
   $('own-settings').hidden = s.engine !== 'own';
@@ -1999,12 +2022,29 @@ async function fillLinksFromResume() {
   if (added.length) toast(`Found ${added.join(', ')} in your resume`);
 }
 
-async function maybeBuildDigest() {
+async function summarizeResumeWithAI() {
   const s = state.settings;
-  if (s.engine !== 'own' || s.provider === 'other' || !s.resumeBase64 || !activeApiKey(s) || s.resumeDigest) return;
-  $('digest').placeholder = 'Summarising your resume…';
-  const res = await send({ type: 'BUILD_DIGEST' });
-  if (!res.ok) $('digest').placeholder = `Couldn't summarise your resume yet: ${res.error}`;
+  if (s.engine !== 'own' || s.provider === 'other' || !s.resumeBase64 || !activeApiKey(s)) {
+    setStatus('digest-status', 'bad', 'Choose a PDF-capable provider and test its API key first.');
+    return;
+  }
+  const button = $('summarize-resume-btn');
+  button.disabled = true;
+  button.textContent = 'Summarizing…';
+  setStatus('digest-status', 'wait', 'Sending the PDF to your selected AI provider…');
+  try {
+    const result = await send({ type: 'BUILD_DIGEST' });
+    if (!result.ok) throw new Error(result.error || 'Could not summarize this resume.');
+    state.settings = await getSettings();
+    $('digest').value = result.digest || '';
+    setStatus('digest-status', 'ok', 'AI summary saved. You can edit it below.');
+  } catch (error) {
+    setStatus('digest-status', 'bad', error?.message || String(error));
+  } finally {
+    button.textContent = 'Summarize with AI';
+    renderResume();
+    button.disabled = false;
+  }
 }
 
 function readResume(file) {
@@ -2018,14 +2058,31 @@ function readResume(file) {
   const reader = new FileReader();
   reader.onload = async () => {
     if (uploadId !== state.resumeExtractSeq) return;
+    const resumeBase64 = String(reader.result).split(',')[1];
     // Save immediately so the resume isn't lost if the panel closes before Settings are saved.
-    await saveSettings({ resumeBase64: String(reader.result).split(',')[1], resumeFileName: file.name, resumeDigest: '', resumeDigestFor: '' });
+    await saveSettings({ resumeBase64, resumeFileName: file.name, resumeDigest: '', resumeDigestFor: '' });
     if (uploadId !== state.resumeExtractSeq) return;
     state.settings = await getSettings();
     renderResume();
-    toast('Resume saved');
+    renderHeader();
+    setStatus('resume-extract-status', 'wait', 'Reading your resume locally…');
+    try {
+      state.resumeExtracted = await extractResumeProfileLocally(resumeBase64);
+      if (uploadId !== state.resumeExtractSeq) return;
+      renderResumeExtractReview();
+      const count = RESUME_PROFILE_FIELDS.filter(field => resumeExtractValue(state.resumeExtracted, field.key)).length;
+      setStatus('resume-extract-status', count ? 'ok' : '', count
+        ? `${count} details found locally. Review them and choose what to save.`
+        : 'No common profile details were found. Add them manually or use Refine with AI.');
+      toast(`Resume saved · ${count} details found locally`);
+      $('resume-extract-review').scrollIntoView({ block: 'nearest' });
+    } catch (error) {
+      setStatus('resume-extract-status', 'bad', error?.message || 'Could not read this PDF locally.');
+      toast('Resume saved; local extraction could not read it');
+    }
     await fillLinksFromResume();
-    maybeBuildDigest();
+    renderResume();
+    renderResumeExtractReview();
   };
   reader.onerror = () => toast("Couldn't read that file");
   reader.readAsDataURL(file);
@@ -2106,7 +2163,6 @@ function bindSettings() {
         renderKeyStatus();
         if (check.ok) {
           await clearErrorJobs();
-          maybeBuildDigest();
         }
       } catch (error) {
         setStatus('key-status', 'bad', error?.message || String(error));
@@ -2140,6 +2196,10 @@ function bindSettings() {
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); readResume(e.dataTransfer.files[0]); });
   $('resume-input').addEventListener('change', e => readResume(e.target.files[0]));
+  $('profile-import-btn').addEventListener('click', () => {
+    showTab('settings');
+    $('resume-input').click();
+  });
   $('resume-remove').addEventListener('click', async () => {
     ++state.resumeExtractSeq;
     state.resumeExtracted = null;
@@ -2153,6 +2213,7 @@ function bindSettings() {
   });
   $('extract-resume-btn').addEventListener('click', extractResumeProfile);
   $('apply-resume-extract-btn').addEventListener('click', applyResumeExtract);
+  $('summarize-resume-btn').addEventListener('click', summarizeResumeWithAI);
 
   $('my-stage').addEventListener('change', async () => {
     await saveSettings({ myStage: $('my-stage').value });

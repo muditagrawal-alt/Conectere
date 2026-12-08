@@ -14,7 +14,12 @@ import * as gemini from './lib/gemini.js';
 import * as other from './lib/other.js';
 
 // ─── Setup ────────────────────────────────────────────────────────────────────
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => {});
+chrome.action.onClicked.addListener(tab => {
+  if (Number.isInteger(tab?.windowId)) {
+    void chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
+  }
+});
 
 chrome.runtime.onInstalled.addListener(async () => {
   await migrateLegacyRecent();

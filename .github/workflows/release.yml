@@ -44,7 +44,9 @@ jobs:
         working-directory: dev
         run: |
           npm run test:resume
+          npm run test:resume-import
           npm run test:opportunities
+          npm run test:regressions
           npm test
       - name: Package extension
         id: package

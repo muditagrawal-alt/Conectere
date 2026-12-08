@@ -5,7 +5,9 @@
   "scripts": {
     "vendor": "esbuild vendor-entry.mjs --bundle --format=esm --platform=browser --target=chrome120 --minify --legal-comments=eof --outfile=../extension/vendor/anthropic-sdk.mjs",
     "test:resume": "node test/resume-profile.mjs",
+    "test:resume-import": "node test/resume-import.mjs",
     "test:opportunities": "node test/opportunities.mjs",
+    "test:regressions": "node test/regressions.mjs",
     "test": "node test/e2e.mjs"
   },
   "devDependencies": {

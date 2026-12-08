@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="extension/icons/conectere-mark.svg" width="72" alt="Conectere logo" />
+</p>
+
 # Conectere
 
 [![CI](https://github.com/muditagrawal-alt/Conectere/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/muditagrawal-alt/Conectere/actions/workflows/test.yml)
@@ -12,6 +16,51 @@ selected provider, not through a Conectere server.
 
 Conectere is designed to assist—not act on—a user's behalf: it does not submit job applications or send LinkedIn
 messages. Users review and complete those actions themselves. The project is MIT-licensed; see [LICENSE](LICENSE).
+
+## Product tour
+
+[![Watch the full Conectere feature tour](docs/media/demo-poster.png)](docs/media/conectere-demo.mp4)
+
+The 2:12 walkthrough covers every feature area in the product: free and AI-assisted writing, profile reading, resume
+extraction, sourced research, LinkedIn insertion and note limits, People search and batch drafts, connection imports,
+outreach and application tracking, Gmail follow-through, job discovery and fit evidence, reviewed form assistance,
+provider settings, accessibility preferences, and local-first data handling. It uses synthetic fixture data.
+
+<details>
+<summary>All 22 video chapters</summary>
+
+| Time | Chapter | Time | Chapter |
+| --- | --- | --- | --- |
+| 00:00 | Welcome and product overview | 01:06 | Search, scan, and load carefully |
+| 00:06 | Compose in Free mode | 01:12 | Import LinkedIn connections |
+| 00:12 | Read profile context | 01:18 | Outreach tracker and follow-ups |
+| 00:18 | First-run local resume import | 01:24 | Gmail send-status tracking |
+| 00:24 | Writing controls and links | 01:30 | Job discovery and fit |
+| 00:30 | Message quality and greetings | 01:36 | Application cold email |
+| 00:36 | Sourced research hooks | 01:42 | Review form fields |
+| 00:42 | LinkedIn insertion and note limits | 01:48 | Fill selected fields, never submit |
+| 00:48 | Review, edit, and confirm sends | 01:54 | Settings, privacy, and accessibility |
+| 00:54 | Find people who hire | 02:00 | Provider resilience |
+| 01:00 | Batch drafts and review queue | 02:06 | Local-first architecture |
+
+</details>
+
+| Compose and research | People and tracker | Jobs and forms |
+| --- | --- | --- |
+| ![Compose and research demo](docs/media/compose-research.gif) | ![People and tracker demo](docs/media/people-tracker.gif) | ![Jobs and forms demo](docs/media/jobs-forms.gif) |
+
+Selected screens:
+
+<p align="center">
+  <img src="docs/media/screenshots/profile-and-draft.png" width="32%" alt="Reviewed LinkedIn profile and drafted message" />
+  <img src="docs/media/screenshots/research-sources.png" width="32%" alt="Research hooks with sources" />
+  <img src="docs/media/screenshots/people-suggestions.png" width="32%" alt="Ranked people suggestions" />
+</p>
+<p align="center">
+  <img src="docs/media/screenshots/jobs-and-fit.png" width="32%" alt="Saved job with local fit evidence" />
+  <img src="docs/media/screenshots/resume-review.png" width="32%" alt="Review selected resume facts before saving" />
+  <img src="docs/media/screenshots/form-review.png" width="32%" alt="Review mapped application form fields" />
+</p>
 
 ## Repository layout
 
@@ -60,9 +109,12 @@ flowchart LR
   Panel --> Worker[MV3 service worker]
   Worker --> Local[(chrome.storage.local<br/>settings, tracker, jobs)]
   Worker --> Session[(chrome.storage.session<br/>active job state)]
+  Panel --> Resume[Selectable PDF parser<br/>local profile review]
+  Resume --> Local
   Panel --> Content[Permissioned content scripts]
   Content --> LinkedIn[LinkedIn pages]
   Content --> Forms[User-approved HTTPS forms]
+  Panel --> Listings[Job pages and public JobPosting data]
   Worker --> Providers[Selected AI provider<br/>optional, direct from browser]
   Panel --> Search[External job/search sites<br/>opened by the user]
 ```
@@ -80,7 +132,9 @@ analytics service.
 | `extension/content_script.js` | LinkedIn profile/list reading and user-triggered message insertion |
 | `extension/opportunity_assist.js` | User-triggered structured job-listing reader on a permissioned HTTPS page |
 | `extension/lib/shared.js` | Settings, local storage helpers, matching, and contact tracking |
+| `extension/lib/draft-matching.js` | Safe same-tab carry-over and corroborated list-draft matching |
 | `extension/lib/opportunities.js` | Job search URLs, structured listing extraction, local fit evidence, and job storage |
+| `extension/lib/pdftext.js`, `extension/lib/resume-import.js` | Local selectable-PDF text parsing and reviewed resume-profile extraction |
 | `extension/lib/engine.js` and `extension/lib/{anthropic,openai,gemini,other,template}.js` | Provider adapters and no-key template engine |
 | `extension/lib/pdflinks.js` | Local extraction of links embedded in a resume PDF |
 
@@ -88,7 +142,7 @@ analytics service.
 
 - Chrome/Chromium Manifest V3 with a module-based JavaScript service worker and side panel
 - Vanilla JavaScript ES modules, HTML, and CSS; no application framework or extension build step
-- Browser extension storage and opt-in site permissions; no project-owned backend
+- Browser extension storage, temporary access to the current tab for user-triggered reads, and opt-in site permissions; no project-owned backend
 - Direct `fetch` integrations for OpenAI, Gemini, and OpenAI-compatible APIs; vendored Anthropic SDK
 - Node.js development scripts, Playwright, and Chromium for automated browser testing
 - esbuild only for regenerating the pinned, vendored Anthropic SDK bundle
@@ -198,9 +252,13 @@ location, education, employer, title, skills, experience, and links). Existing v
 by default. Custom questions, sensitive fields, and unknown fields stay untouched. It does not use AI for form answers
 and never submits applications. Closed-shadow widgets and forms inside frames may not be detected.
 
-**11. Resume profile extraction.** In Settings, upload a PDF and choose **Extract profile** to ask your configured AI
-provider for explicit profile facts. The PDF is sent only after that action; review the extracted values and select
-what to save. This requires your own configured provider key. PDF links are still detected locally.
+**11. First-run resume import.** New users can choose **Import resume** in the first-run prompt, or upload a PDF in
+Settings. Conectere reads selectable PDF text locally and suggests name, contact details, education, skills, work
+experience, summary, and links. Review the extracted values and save them with one click; existing details stay
+protected unless you choose to replace them. The PDF stays in browser storage and is not sent to a provider during
+local import. Scanned image-only PDFs need OCR and are reported clearly. Optional **Refine with AI** and **Summarize
+with AI** actions send the PDF to the configured provider only when clicked; AI writing may also send it once to build
+the resume summary used by that request.
 
 **Other LLM providers.** Choose **Other** in Settings and enter an OpenAI-compatible base URL (for example,
 `https://api.example.com/v1`), model name, and API key. The endpoint must support `POST /chat/completions` and
@@ -225,7 +283,7 @@ No framework and no build step for the extension itself: MV3, ES modules.
 
 ```
 extension/
-  manifest.json        side_panel, minimal permissions, optional API and Gmail host permissions
+  manifest.json        side_panel, activeTab access, optional API and site host permissions
   background.js        router + job runner (writes progress to chrome.storage.session), badge, migration
   content_script.js    profile reader, preview, "Insert into LinkedIn"
   sidepanel.{html,css,js}  UI only; renders job state, never owns it
@@ -238,6 +296,8 @@ extension/
   lib/gemini.js        Gemini API via fetch (Google Search grounding; falls back to another Flash model when one is overloaded)
   lib/other.js         OpenAI-compatible chat completions adapter for custom or local providers
   lib/template.js      Free mode: template writer, no AI and no key
+  lib/pdftext.js       parses selectable PDF text, embedded fonts, and compressed streams locally
+  lib/resume-import.js extracts and normalizes profile fields for review
   lib/pdflinks.js      reads links out of a resume PDF locally (inflates FlateDecode streams with DecompressionStream)
   (content_script.js also scans list pages for people; lib/shared.js scores them against your targets)
   lib/prompts.js       writing/research/resume prompts for own-key mode
@@ -260,6 +320,9 @@ endpoints. It does **not** log into LinkedIn, use a personal resume, contact emp
 or job applications. It validates expected interactions without making external account changes; it is not a substitute
 for a live compatibility check.
 
+Resume fit is also checked locally against the [SAP iXp Intern - AI Scientist listing](https://jobs.sap.com/en/jobs/744000161297575/sap-ixp-intern-ai-scientist/),
+whose careers page showed an **Apply Now** link when verified on 2026-12-08. The fixture resume is synthetic; no application is submitted.
+
 `dev/test/e2e.mjs` loads the real extension in Chromium. It serves LinkedIn-shaped fixture pages and mocks
 Anthropic, OpenAI, Gemini, and an OpenAI-compatible custom endpoint, then drives the side panel through setup, quick and research messages, insert,
 limit detection, closing the panel mid-job, hook steering, tracker and follow-ups, errors, OpenAI, and the
@@ -268,7 +331,8 @@ and Insert into an iframe modal and a shadow-root rich editor on a Trusted Types
 extension reload, LinkedIn's current layout (h2 name, inner scroller, no list items), targeting, gender signals
 member-ID URL swaps, People suggestions from followers and search pages (ranking by your picks, rescans),
 batch drafting, Find people who hire (search + next page), Load more with daily limits, Connections.csv import (with the current export steps), searching and browsing your own connections, Gmail "Message sent" marking the tracker (with the optional permission pre-granted
-in a second browser, since a test can't click Chrome's Allow),
+in a second browser, since a test can't click Chrome's Allow), same-name drafts matched with profile corroboration,
+reference-email fields excluded from profile autofill,
 Free mode, legacy key and license cleanup, name-based Sir/Ma'am with profile correction, the automatic rewrite of a weak
 draft, opening a tracker draft in Compose, legacy licensed-mode migration, and Insert into the current `<dialog>` note
 editor with automatic shortening to the account's limit, plus opportunity search preferences, structured listing review,
@@ -280,7 +344,9 @@ cd dev
 npm install
 npx playwright install chromium
 npm run test:resume # focused extraction validation (no browser required)
+npm run test:resume-import # local PDF parsing and AI-intern fit validation
 npm run test:opportunities # local discovery, matching, storage, and email draft checks
+npm run test:regressions # tab carry-over, list-draft identity, and sensitive email-field checks
 npm test            # runs the Chromium end-to-end checks
 npm run vendor      # rebuilds vendor/anthropic-sdk.mjs from the pinned SDK version
 ```

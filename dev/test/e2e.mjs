@@ -170,6 +170,9 @@ async function setupRoutes(ctx) {
     if (p.startsWith('/in/vikram-desai')) {
       return route.fulfill({ status: 200, contentType: 'text/html', body: '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Vikram Desai | LinkedIn</title></head><body><main><section><h1>Vikram Desai</h1><div class="text-body-medium">Manage AI at BrowserStack</div><span class="text-body-small">Mumbai, Maharashtra, India</span></section><section><h2><span aria-hidden="true">Experience</span></h2><ul><li><div><span aria-hidden="true">Director of AI</span></div><div><span aria-hidden="true">BrowserStack · Full-time</span></div><div><span aria-hidden="true">Jan 2021 - Present · 5 yrs</span></div></li></ul></section></main></body></html>' });
     }
+    if (p.startsWith('/in/alex-kim-beta')) {
+      return route.fulfill({ status: 200, contentType: 'text/html', body: '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Alex Kim | LinkedIn</title></head><body><main><section><h1>Alex Kim</h1><div class="text-body-medium">Recruiting Lead at Beta</div><span class="text-body-small">Bengaluru, India</span></section></main></body></html>' });
+    }
     const files = { '/in/priya-raman': 'profile-priya.html', '/in/tom-becker': 'profile-tom.html', '/in/riya-sharma': 'profile-riya.html', '/in/neha-kapoor': 'profile-current-layout.html', '/in/ACoAA': 'profile-current-layout.html', '/mynetwork/network-manager/people-follow/followers': 'followers.html', '/mynetwork/invite-connect/connections': 'connections.html', '/search/results/people': 'search.html' };
     const file = Object.entries(files).find(([prefix]) => p.startsWith(prefix))?.[1];
     if (!file) return route.fulfill({ status: 404, body: 'not found' });
@@ -248,7 +251,8 @@ try {
   const manifest = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8'));
   check('manifest uses the Conectere brand', manifest.name === 'Conectere' && manifest.action.default_title === 'Open Conectere');
   check('every icon in the manifest exists', Object.values(manifest.icons).every(f => fs.existsSync(path.join(EXT, f))));
-  check('no "tabs" permission (no browsing-history warning)', !manifest.permissions.includes('tabs'));
+  check('active tab access is limited to user-invoked reads, with no "tabs" permission',
+    manifest.permissions.includes('activeTab') && !manifest.permissions.includes('tabs'));
 
   const li = await ctx.newPage();
   await li.goto(PRIYA);
@@ -273,6 +277,35 @@ try {
   await shot(panel, '01-free-mode');
   await panel.click('#tabbtn-settings');
   await shot(panel, '01-first-run-settings');
+  await panel.click('#tabbtn-compose');
+  check('first run offers resume import before any profile fields are entered', await panel.isVisible('#profile-onboarding'));
+  await panel.click('#profile-import-btn');
+  await panel.setInputFiles('#resume-input', pdfPath);
+  await panel.waitForFunction(() => /details found locally/.test(document.getElementById('resume-extract-status').textContent), null, { timeout: 8000 });
+  check('upload extracts resume details locally in Free mode',
+    (await panel.textContent('#resume-extract-fields')).includes('Aarav Shah')
+      && (await panel.textContent('#resume-extract-fields')).includes('aarav@example.com')
+      && (await panel.textContent('#resume-extract-fields')).includes('MSc Business Analytics'));
+  check('locally extracted resume links appear in the review list',
+    (await panel.textContent('#resume-extract-fields')).includes('GitHub')
+      && (await panel.textContent('#resume-extract-fields')).includes('https://github.com/aarav-shah-test')
+      && (await panel.textContent('#resume-extract-fields')).includes('https://www.linkedin.com/in/aarav-shah-test'));
+  check('first-run resume import makes no provider request', calls.anthropic.length === 0
+    && calls.gemini.length === 0 && calls.openai.length === 0 && calls.other.length === 0);
+  await panel.waitForFunction(() => document.getElementById('link-github').value === 'https://github.com/aarav-shah-test'
+    && document.getElementById('toast').textContent.includes('Found GitHub'), null, { timeout: 8000 });
+  // Keep the published screenshot focused on the review controls, not a transient success toast.
+  await panel.evaluate(() => document.getElementById('toast').classList.remove('show'));
+  await shot(panel, '02-resume-review');
+  await panel.click('#apply-resume-extract-btn');
+  check('one review action saves the extracted name, email, degree, school, and links',
+    (await panel.inputValue('#user-name')) === 'Aarav Shah'
+      && (await panel.inputValue('#application-email')) === 'aarav@example.com'
+      && (await panel.inputValue('#application-degree')) === 'MSc Business Analytics'
+      && (await panel.inputValue('#application-school')) === 'The University of Manchester'
+      && (await panel.inputValue('#link-github')) === 'https://github.com/aarav-shah-test');
+  check('profile onboarding is dismissed after importing resume details', !(await panel.isVisible('#profile-onboarding')));
+  await panel.click('#tabbtn-settings');
   await panel.click('#engine-seg button[data-value="own"]');
   await panel.fill('#api-key', 'sk-ant-test-key');
   await panel.click('#test-key-btn');
@@ -280,10 +313,13 @@ try {
   check('API key test shows "Working · Claude Opus 5.5"', (await panel.textContent('#key-status')).includes('Claude Opus 5.5'));
   await panel.fill('#user-name', 'Aarav Shah');
   await panel.fill('#user-bio', 'MSc Business Analytics at Manchester (2026). Ex-data analyst at Swiggy. Looking for product roles in London.');
-  await panel.setInputFiles('#resume-input', pdfPath);
+  check('uploaded resume remains available for optional AI actions', await panel.locator('#resume-name').textContent().then(text => text.includes('resume-with-links.pdf')));
+  check('a saved API key does not send the resume until an AI action is clicked',
+    !calls.anthropic.some(c => c.body.messages[0].content.some(b => b.type === 'document')));
+  await panel.click('#summarize-resume-btn');
   await panel.waitForFunction(() => document.getElementById('digest').value.length > 20, null, { timeout: 8000 });
   const digestCall = calls.anthropic.find(c => c.body.messages[0].content.some(b => b.type === 'document'));
-  check('resume is summarised once (PDF sent as a document block)', Boolean(digestCall));
+  check('explicit AI summary sends PDF as a document block', Boolean(digestCall));
   check('summary is shown and editable', (await panel.inputValue('#digest')).includes('Swiggy'));
   await panel.click('#extract-resume-btn');
   await panel.waitForFunction(() => {
@@ -299,13 +335,15 @@ try {
   check('pre-existing pitch is protected from overwrite until selected',
     !(await panel.locator('#resume-extract-fields label', { hasText: 'One-line pitch' }).locator('input').isChecked()));
   await panel.locator('#resume-extract-fields label', { hasText: 'One-line pitch' }).locator('input').check();
+  await panel.locator('#resume-extract-fields label', { hasText: 'Email' }).locator('input').check();
   await panel.locator('#resume-extract-fields label', { hasText: 'Experience summary' }).locator('input').uncheck();
   await panel.click('#apply-resume-extract-btn');
   check('selected resume details are saved while unchecked values remain unchanged',
     (await panel.inputValue('#application-email')) === 'aarav@example.test'
       && (await panel.inputValue('#application-skills')) === 'SQL, Python, Tableau'
-      && (await panel.inputValue('#application-experience')) === ''
-      && (await panel.inputValue('#user-bio')).includes('MSc graduate'));
+      && (await panel.inputValue('#application-experience')).includes('Churn model')
+      && (await panel.inputValue('#user-bio')).includes('MSc graduate'),
+    'the unchecked AI suggestion should keep the locally imported project summary');
   await panel.waitForFunction(() => document.getElementById('link-github').value.includes('github.com'), null, { timeout: 5000 }).catch(() => {});
   check('GitHub, portfolio and LinkedIn read from the resume PDF (locally)', (await panel.inputValue('#link-github')) === 'https://github.com/aarav-shah-test'
     && (await panel.inputValue('#link-portfolio')) === 'https://aaravshah.dev/' && (await panel.inputValue('#link-linkedin')) === 'https://www.linkedin.com/in/aarav-shah-test');
@@ -704,6 +742,34 @@ try {
   check('LinkedIn swapped the address', li.url().includes('/in/neha-kapoor-7e6f5a/'));
   check('what you typed survives the swap', (await panel2.inputValue('#goal')) === 'typed before LinkedIn swapped the URL');
   await panel2.fill('#goal', '');
+
+  section('List drafts with duplicate names');
+  const acmeListKey = 'https://www.linkedin.com/in/acoaacmedraft/';
+  const betaListKey = 'https://www.linkedin.com/in/acoabetadraft/';
+  const alexKey = 'https://www.linkedin.com/in/alex-kim-beta/';
+  const listJob = (key, headline, title, company, message) => [
+    `job:${key}`,
+    {
+      key, mode: 'quick', status: 'done', stage: null, stages: ['write'], source: 'list',
+      prefs: { messageType: 'Networking', format: 'message', goal: '' }, format: 'message',
+      profile: { name: 'Alex Kim', headline, currentTitle: title, currentCompany: company, profileUrl: key },
+      message, hooks: [], selectedHooks: [], startedAt: Date.now(), updatedAt: Date.now(),
+    },
+  ];
+  await sw.evaluate(async jobs => chrome.storage.session.set(Object.fromEntries(jobs)), [
+    listJob(acmeListKey, 'Talent Partner at Acme', 'Talent Partner', 'Acme', 'Draft for Acme'),
+    listJob(betaListKey, 'Recruiting Lead at Beta', 'Recruiting Lead', 'Beta', 'Draft for Beta'),
+  ]);
+  await li.goto('https://www.linkedin.com/in/alex-kim-beta/');
+  await panel2.waitForFunction(() => document.getElementById('message').value === 'Draft for Beta', null, { timeout: 8000 });
+  const adoptedBetaDraft = await panelJob(panel2, alexKey);
+  const leftoverAcmeDraft = await panelJob(panel2, acmeListKey);
+  const consumedBetaDraft = await panelJob(panel2, betaListKey);
+  check('same-name list drafts are matched to the correct company and role',
+    adoptedBetaDraft?.message === 'Draft for Beta'
+      && leftoverAcmeDraft?.message === 'Draft for Acme'
+      && !consumedBetaDraft?.message);
+  await sw.evaluate(keys => chrome.storage.session.remove(keys.map(key => `job:${key}`)), [acmeListKey, betaListKey, alexKey]);
 
   section('Insert diagnostics');
   const diag = await panel2.evaluate(tabId => new Promise(r => chrome.runtime.sendMessage({ type: 'INSERT', tabId, text: 'hi' }, r)), liTabId);
@@ -1216,8 +1282,11 @@ try {
       (await formsPanel.locator('.form-field-row:not(.unmapped)').count()) === 7);
     check('custom and sensitive answers are left unmapped',
       (await formsPanel.locator('.form-field-row.unmapped').count()) >= 2);
+    check('reference email is not mapped to the user\'s own email',
+      await formsPanel.locator('.form-field-row', { hasText: 'Reference email' }).locator('input').isDisabled());
     check('populated fields are not selected for overwrite by default',
       !(await formsPanel.locator('.form-field-row', { hasText: 'Current employer' }).locator('input').isChecked()));
+    await shot(formsPanel, 'forms-review');
     await formsPanel.locator('.form-field-row', { hasText: 'Current employer' }).locator('input').check();
     await formsPanel.click('#fill-form-btn');
     await formsPanel.waitForFunction(() => document.getElementById('form-status').textContent.includes('Filled 7 fields'), null, { timeout: 5000 });
@@ -1225,6 +1294,7 @@ try {
       await communityPage.locator('input[name="first_name"]').inputValue() === 'Aarav'
         && await communityPage.locator('input[name="last_name"]').inputValue() === 'Shah'
         && await communityPage.locator('input[name="email"]').inputValue() === 'aarav@example.test'
+        && await communityPage.locator('input[name="reference_email"]').inputValue() === ''
         && await communityPage.locator('input[name="school"]').inputValue() === 'University of Manchester'
         && await communityPage.locator('input[name="current_employer"]').inputValue() === 'Swiggy'
         && await communityPage.locator('#shadow-host').evaluate(el => el.shadowRoot.querySelector('input').value) === 'SQL, Python, Tableau'
@@ -1234,6 +1304,7 @@ try {
         && await communityPage.locator('input[name="company_name"]').inputValue() === ''
         && await communityPage.locator('input[name="years_of_experience"]').inputValue() === ''
         && await communityPage.locator('#community-form').evaluate(form => !form.dataset.submitted));
+    await shot(formsPanel, 'forms-filled');
     await communityPage.goto('https://community.example.test/another-page');
     await formsPanel.waitForFunction(() => document.getElementById('fill-form-btn').hidden, null, { timeout: 5000 });
     check('a scan is invalidated after its tab navigates, preventing stale fills', (await formsPanel.textContent('#form-status')).includes('page changed'));

@@ -23,6 +23,7 @@
   const matchValue = (label, profile) => {
     const text = label.toLowerCase();
     if (/\b(password|passcode|social security|ssn|national id|national insurance|passport|government id|tax id|date of birth|birth date|bank|credit card|work authorization|visa status|medical|health)\b/.test(text)) return '';
+    if (/\b(reference|referee|emergency contact|next of kin|supervisor|recruiter|hiring manager|previous employer|former employer)\b/.test(text)) return '';
     if (/\b(years? of experience|experience years|total experience)\b/.test(text)) return '';
     if (/\b(email|e-mail)\b/.test(text)) return profile.email;
     if (/\b(phone|mobile|telephone)\b/.test(text)) return profile.phone;
